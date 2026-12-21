@@ -714,7 +714,7 @@
         var fast = rng() < 0.5;
         var sorted = set.slice().sort(function (a, b) { return order.indexOf(a) - order.indexOf(b); });
         var ans = fast ? sorted[3] : sorted[0];
-        return Q(rng, 'Qual destes andamentos é o mais ' + (fast ? 'rápido' : 'lento') + '?', ans, set,
+        return Q(rng, 'Qual é o mais ' + (fast ? 'rápido' : 'lento') + ': ' + sorted.slice().sort().join(', ') + '?', ans, set,
           'Do mais lento ao mais rápido: ' + order.join(', ') + '.');
       }
     },
@@ -729,7 +729,7 @@
         var set = shuffle(order, rng).slice(0, 4);
         var sorted = set.slice().sort(function (a, b) { return order.indexOf(a) - order.indexOf(b); });
         var loud = rng() < 0.5;
-        return Q(rng, 'Qual destas indicações é a mais ' + (loud ? 'forte' : 'suave') + '?', loud ? sorted[3] : sorted[0], set, 'Do mais suave ao mais forte: ' + order.join(', ') + '.');
+        return Q(rng, 'Qual é a indicação mais ' + (loud ? 'forte' : 'suave') + ': ' + sorted.slice().sort().join(', ') + '?', loud ? sorted[3] : sorted[0], set, 'Do mais suave ao mais forte: ' + order.join(', ') + '.');
       }
     }
   };
@@ -743,7 +743,7 @@
   }
 
   /* Identidade de uma questão: o mesmo enunciado, pauta e resposta contam como repetição. */
-  function signature(q) { return q.skill + '|' + q.prompt + '|' + (q.staff ? JSON.stringify(q.staff) : '') + '|' + q.answer + '|' + q.options.slice().sort().join('/'); }
+  function signature(q) { return q.skill + '|' + q.prompt + '|' + (q.staff ? JSON.stringify(q.staff) : '') + '|' + q.answer; }
 
   C.drills = { SKILLS: SKILLS, makeQuestion: makeQuestion, staffPos: staffPos, staffPosText: staffPosText, signature: signature };
 })(typeof window !== 'undefined' ? window : globalThis);
