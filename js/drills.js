@@ -81,10 +81,11 @@
     var number = pick(Object.keys(quals).map(Number), rng);
     var q = pick(quals[number], rng);
     var b = T.intervalUp(a, number, q);
-    var label = T.intervalName(a, b).label;
-    return Q(rng, 'Qual é o intervalo de ' + pt(a) + ' até ' + pt(b) + ', subindo?', label, labelPool(number),
-      'De ' + pt(a) + ' a ' + pt(b) + ' são ' + number + ' nomes de nota e ' + semis(a, b) + ' semitons: ' + label + '.',
-      { check: { a: a, b: b } });
+    var octave = number === 8;
+    var label = T.intervalName(a, b, octave ? 1 : 0).label;
+    return Q(rng, 'Qual é o intervalo de ' + pt(a) + ' até ' + pt(b) + (octave ? ' da oitava seguinte' : '') + ', subindo?', label, labelPool(number),
+      'De ' + pt(a) + ' a ' + pt(b) + ' são ' + number + ' nomes de nota e ' + (semis(a, b) + (octave ? 12 : 0)) + ' semitons: ' + label + '.',
+      { check: { a: a, b: b, number: number, quality: q, octaves: octave ? 1 : 0 } });
   }
   function buildQuestion(rng, quals) {
     var a = N(pick(['C', 'D', 'E', 'F', 'G', 'A', 'Bb', 'Eb'], rng));
@@ -94,6 +95,15 @@
     var label = T.intervalLabel(number, q);
     return Q(rng, 'Qual nota fica uma ' + label + ' acima de ' + pt(a) + '?', pt(b), nearNotes(b),
       'Conte ' + number + ' nomes de nota a partir de ' + pt(a) + ' e ajuste os semitons: ' + semis(a, b) + ' semitons dão ' + pt(b) + '.');
+  }
+  /* Grafia mais simples do mesmo som (Cb → B, Bbb → A), para cifras que ninguém escreveria. */
+  function simplest(n) {
+    var c = [n, T.up(n, 1, 0), T.up(n, 6, 0)].filter(function (x) { return Math.abs(x.a) <= 1; });
+    c.sort(function (x, y) { return Math.abs(x.a) - Math.abs(y.a) || x.a - y.a; });
+    var best = c[0] || n;
+    if (best.a === -1 && (best.l === 0 || best.l === 3)) return T.up(best, 6, 0);   /* Cb e Fb viram Si e Mi */
+    if (best.a === 1 && (best.l === 2 || best.l === 6)) return T.up(best, 1, 0);    /* E# e B# viram Fá e Dó */
+    return best;
   }
   function invertQ(q) { return { J: 'J', M: 'm', m: 'M', A: 'd', d: 'A' }[q]; }
 
@@ -245,7 +255,7 @@
         var k = T.keyFromSignature(count, type);
         var ans = k.major + ' ou ' + k.minor;
         function alt(c, t) { var x = T.keyFromSignature(c, t); return x.major + ' ou ' + x.minor; }
-        return Q(rng, 'Uma armadura com ' + count + ' ' + (type === '♯' ? 'sustenido' : 'bemol') + (count > 1 ? (type === '♯' ? 's' : '') : '') + ' indica qual tom?',
+        return Q(rng, 'Uma armadura com ' + count + ' ' + (type === '♯' ? (count > 1 ? 'sustenidos' : 'sustenido') : (count > 1 ? 'bemóis' : 'bemol')) + ' indica qual tom?',
           ans, [alt(count, type === '♯' ? '♭' : '♯'), alt(Math.max(1, count - 1), type), alt(Math.min(7, count + 1), type)],
           (type === '♯' ? 'Com sustenidos, o tom maior fica um semitom acima do último sustenido.' : 'Com bemóis, o tom maior é o penúltimo bemol (com um bemol, Fá maior).') + ' A relativa menor fica uma 3ª menor abaixo.');
       }
@@ -343,9 +353,12 @@
     'modo-caracteristica': {
       label: 'Nota característica dos modos', gen: function (rng) {
         var map = { dorico: '6ª maior (num modo menor)', frigio: '2ª menor', lidio: '4ª aumentada', mixolidio: '7ª menor (num modo maior)', eolio: '6ª menor (num modo menor)', locrio: '5ª diminuta' };
+        var iv = { dorico: [5, 9], frigio: [1, 1], lidio: [3, 6], mixolidio: [6, 10], eolio: [5, 8], locrio: [4, 6] };
         var m = pick(Object.keys(map), rng);
-        return Q(rng, 'Qual intervalo caracteriza o modo ' + T.MODE_NAMES[m] + '?', map[m],
-          Object.keys(map).filter(function (x) { return x !== m; }).map(function (x) { return map[x]; }),
+        var sc = T.modeScale('C', m);
+        /* só entram como distratores intervalos que o modo perguntado não tem */
+        var ds = Object.keys(map).filter(function (x) { return x !== m && T.pc(sc[iv[x][0]]) !== iv[x][1]; }).map(function (x) { return map[x]; });
+        return Q(rng, 'Qual intervalo caracteriza o modo ' + T.MODE_NAMES[m] + '?', map[m], ds,
           'Dórico: 6ª maior. Frígio: 2ª menor. Lídio: 4ª aumentada. Mixolídio: 7ª menor. Eólio: 6ª menor. Lócrio: 5ª diminuta.');
       }
     },
@@ -426,10 +439,12 @@
         if (kind === 'direto') { var dir = rng() < 0.5 ? 1 : -1; dl = dir; dh = dir * 2; }
         else if (kind === 'contrário') { dl = rng() < 0.5 ? 1 : -1; dh = -dl * (1 + Math.floor(rng() * 2)); }
         else { if (rng() < 0.5) { dl = 0; dh = rng() < 0.5 ? 1 : -1; } else { dh = 0; dl = rng() < 0.5 ? 1 : -1; } }
+        while (high + dh <= low + dl) high += 2;   /* sem cruzar as vozes */
         var txt = 'Voz de cima: ' + nm(high) + ' → ' + nm(high + dh) + '. Voz de baixo: ' + nm(low) + ' → ' + nm(low + dl) + '.';
         var label = { direto: 'Direto', 'contrário': 'Contrário', 'oblíquo': 'Oblíquo' }[kind];
         return Q(rng, txt + ' Que movimento é esse?', label, ['Direto', 'Contrário', 'Oblíquo', 'Paralelo'],
-          'Direto: as duas vozes vão na mesma direção. Contrário: direções opostas. Oblíquo: uma fica parada. Paralelo é o direto que mantém o mesmo intervalo, o que não acontece aqui.');
+          'Direto: as duas vozes vão na mesma direção. Contrário: direções opostas. Oblíquo: uma fica parada. Paralelo é o direto que mantém o mesmo intervalo, o que não acontece aqui.',
+          { check: { highEnd: high + dh, lowEnd: low + dl } });
       }
     },
     'tetrade-notas': {
@@ -504,7 +519,7 @@
     'emprestimo': {
       label: 'Empréstimo modal', gen: function (rng) {
         var k = pick(['C', 'G', 'D', 'F', 'Bb', 'A', 'Eb'], rng), r = N(k), f = field(k);
-        var borrowed = [T.chordSymbol(T.up(r, 3, 5), 'm7'), T.chordSymbol(T.up(r, 5, 8), '7M'), T.chordSymbol(T.up(r, 6, 10), '7'), T.chordSymbol(T.up(r, 2, 3), '7M'), T.chordSymbol(T.up(r, 1, 2), 'm7(b5)')];
+        var borrowed = [T.chordSymbol(T.up(r, 3, 5), 'm7'), T.chordSymbol(simplest(T.up(r, 5, 8)), '7M'), T.chordSymbol(simplest(T.up(r, 6, 10)), '7'), T.chordSymbol(simplest(T.up(r, 2, 3)), '7M'), T.chordSymbol(T.up(r, 1, 2), 'm7(b5)')];
         var ans = pick(borrowed, rng);
         return Q(rng, 'Em ' + majorName(k) + ', qual destes acordes é de empréstimo modal (vem de ' + minorName(k) + ')?', ans,
           [f[0].cifra, f[1].cifra, f[3].cifra, f[4].cifra, f[5].cifra],
@@ -556,9 +571,9 @@
         var k = pick(['C', 'G', 'D', 'F', 'Bb', 'A', 'Eb'], rng), f = field(k), sc = T.majorScale(k);
         var i = pick([0, 1, 3, 5], rng);
         var target = sc[i];
-        var ans = T.chordSymbol(T.up(target, 1, 1), '7');
+        var ans = T.chordSymbol(simplest(T.up(target, 1, 1)), '7');
         return Q(rng, 'Qual é o SubV7 que resolve em ' + f[i].cifra + '?', ans,
-          [T.chordSymbol(T.up(target, 4, 7), '7'), T.chordSymbol(T.up(target, 6, 11), '7'), T.chordSymbol(T.up(target, 3, 6), '7')],
+          [T.chordSymbol(T.up(target, 4, 7), '7'), T.chordSymbol(simplest(T.up(target, 6, 11)), '7'), T.chordSymbol(simplest(T.up(target, 3, 6)), '7')],
           'O SubV7 fica meio tom acima do alvo e divide o trítono com o V7: ' + ans + ' substitui ' + T.chordSymbol(T.up(target, 4, 7), '7') + '.');
       }
     },
@@ -614,7 +629,7 @@
           'Mesmo número de tempos, com o tempo pontuado: ' + p[0] + ' corresponde a ' + p[1] + '.');
         var unit = { '6/8': 'semínima pontuada', '9/8': 'semínima pontuada', '12/8': 'semínima pontuada', '6/4': 'mínima pontuada', '9/16': 'colcheia pontuada' }[p[1]];
         return Q(rng, 'Em ' + p[1] + ', que figura vale um tempo?', unit, ['semínima', 'colcheia', 'semínima pontuada', 'mínima pontuada', 'colcheia pontuada'],
-          'Em ' + p[1] + ', três figuras de ' + p[1].split('/')[1] + ' formam um tempo: ' + unit + '.');
+          'Em ' + p[1] + ', três ' + { 4: 'semínimas', 8: 'colcheias', 16: 'semicolcheias' }[p[1].split('/')[1]] + ' formam um tempo: ' + unit + '.');
       }
     },
     'tempos-fortes': {

@@ -82,18 +82,27 @@
     state.ideas.forEach(function (x) { ideaIds[x.id] = 1; });
     var logs = local.logs.filter(function (l) { return !logIds[l.id]; });
     var ideas = local.ideas.filter(function (x) { return !ideaIds[x.id]; });
-    return (logs.length || ideas.length) ? { local: local, logs: logs, ideas: ideas } : null;
+    var drillIds = {};
+    state.drills.forEach(function (a) { drillIds[a.id] = 1; });
+    var drills = (local.drills || []).filter(function (a) { return !drillIds[a.id]; });
+    return (logs.length || ideas.length || drills.length) ? { local: local, logs: logs, ideas: ideas, drills: drills } : null;
   }
   function uploadLocal() {
     var lo = localOnly();
     if (!lo) return;
     lo.logs.forEach(function (l) { state.logs.push(l); });
     lo.ideas.forEach(function (x) { state.ideas.push(x); });
+    lo.drills.forEach(function (a) { state.drills.push(a); });
+    /* progresso da trilha feito antes do login: soma unidades concluídas e páginas corrigidas */
+    var lt = lo.local.theory || {};
+    Object.keys(lt.units || {}).forEach(function (id) { if (!state.theory.units[id]) state.theory.units[id] = lt.units[id]; });
+    Object.keys(lt.pageFixes || {}).forEach(function (k) { if (!state.theory.pageFixes[k]) state.theory.pageFixes[k] = lt.pageFixes[k]; });
+    ['altura', 'ritmo'].forEach(function (tr) { if (K.isDone(state, state.theory.current[tr])) state.theory.current[tr] = K.nextUnit(state, tr, state.theory.current[tr]); });
     ['dayNotes', 'weekNotes'].forEach(function (k) {
       Object.keys(lo.local[k] || {}).forEach(function (d) { if (!state[k][d]) state[k][d] = lo.local[k][d]; });
     });
     retireLocal(lo.local);
-    commit('Enviado para a sua conta: ' + lo.logs.length + ' registros e ' + lo.ideas.length + ' ideias.');
+    commit('Enviado para a sua conta: ' + lo.logs.length + ' registros, ' + lo.ideas.length + ' ideias e ' + lo.drills.length + ' treinos.');
   }
   function retireLocal(local) {
     try {
@@ -108,7 +117,7 @@
     }
     var lo = localOnly();
     if (lo) {
-      return '<section class="banner"><p>Este aparelho tem <strong>' + lo.logs.length + ' registros e ' + lo.ideas.length + ' ideias</strong> feitos antes de você entrar na conta.</p>' +
+      return '<section class="banner"><p>Este aparelho tem <strong>' + lo.logs.length + ' registros, ' + lo.ideas.length + ' ideias e ' + lo.drills.length + ' treinos</strong> feitos antes de você entrar na conta.</p>' +
         '<div class="actions"><button class="btn primary" data-act="upload-local">Enviar para a minha conta</button><button class="btn ghost" data-act="discard-local">Deixar de fora</button></div></section>';
     }
     return '';
@@ -190,10 +199,10 @@
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
     return Promise.resolve(true);
   }
-  function copy(text, msg) {
+  function copy(text, msg, targetId) {
     msg = msg || 'Resumo copiado.';
     function fallback() {
-      var ta = document.getElementById('summary-text') || document.getElementById('context-text');
+      var ta = document.getElementById(targetId || 'summary-text');
       if (!ta) return;
       ta.select();
       try { if (document.execCommand('copy')) { toast(msg); return; } } catch (e) { /* segue */ }
@@ -510,7 +519,7 @@
     var sk = Object.keys(a.skills).sort(function (x, y) { return a.skills[x].right / a.skills[x].total - a.skills[y].right / a.skills[y].total; });
     h += '<h2 class="sub">Por tipo de questão</h2><ul class="skill-rows">' + sk.map(function (k) {
       var s = a.skills[k], p2 = Math.round(100 * s.right / s.total);
-      return '<li><span>' + esc(DR.SKILLS[k].label) + '</span><span class="skill-bar"><span style="width:' + p2 + '%"></span></span><span class="muted">' + s.right + '/' + s.total + '</span></li>';
+      return '<li><span>' + esc(DR.SKILLS[k] ? DR.SKILLS[k].label : k) + '</span><span class="skill-bar"><span style="width:' + p2 + '%"></span></span><span class="muted">' + esc(s.right) + '/' + esc(s.total) + '</span></li>';
     }).join('') + '</ul>';
     var mins = Math.max(1, Math.round(a.ms / 60000));
     if (!se.logged) {
@@ -670,7 +679,7 @@
     var range = d1.getMonth() === d2.getMonth()
       ? d1.getDate() + ' a ' + d2.getDate() + ' de ' + K.MONTH_NAMES[d2.getMonth()]
       : d1.getDate() + ' de ' + K.MONTH_NAMES[d1.getMonth()] + ' a ' + d2.getDate() + ' de ' + K.MONTH_NAMES[d2.getMonth()];
-    var wkT = K.weekUnits(state, mon, t);
+    var wkT = weekUnitsFor(mon);
     out.push('<header class="page-head hero-panel"><div class="day-nav">' +
       '<a class="icon-btn" href="#semana-' + K.addDays(mon, -7) + '" aria-label="Semana anterior">‹</a>' +
       '<p class="date">' + esc(range) + '</p>' +
@@ -752,7 +761,7 @@
     return '';
   }
   function weekTheoryHtml(mon) {
-    var w = K.weekUnits(state, mon, today());
+    var w = weekUnitsFor(mon);
     if (!w.altura && !w.ritmo) return '';
     var att = state.drills.filter(function (a) { return a.date >= mon && a.date <= K.addDays(mon, 6) && a.kind !== 'nivelamento'; });
     function row(label, u) {
@@ -810,7 +819,7 @@
     if (recent.length) {
       h += '<h3 class="track-title">Últimos treinos</h3><ul class="day-list plain">' + recent.map(function (a) {
         var u = a.unitId ? BK.unitById(a.unitId) : null;
-        return '<li><span>' + K.shortDate(a.date) + ', ' + esc(KIND_TITLE[a.kind] + (u ? ': ' + u.title : '')) + '</span><strong>' + a.right + '/' + a.total + '</strong></li>';
+        return '<li><span>' + esc(K.shortDate(a.date)) + ', ' + esc((KIND_TITLE[a.kind] || 'Treino') + (u ? ': ' + u.title : '')) + '</span><strong>' + esc(a.right) + '/' + esc(a.total) + '</strong></li>';
       }).join('') + '</ul>';
     }
     return h + '</section>';
@@ -1165,7 +1174,7 @@
         }
         case 'start-next': K.startNextUnit(state, id, today()); commit('Nova unidade nesta semana: ' + BK.unitById(state.theory.current[id]).title + '.'); break;
         case 'fix-ref': ui.fixRef = id || null; render(); break;
-        case 'copy-context': copy(ui.context || '', 'Contexto copiado.'); break;
+        case 'copy-context': copy(ui.context || '', 'Contexto copiado.', 'context-text'); break;
         case 'make-context': ui.context = JSON.stringify(K.studentContext(state, today()), null, 2); render(); break;
         case 'login':
           FB.signIn().catch(function (err) { toast(err && err.message ? err.message : 'Não foi possível entrar.'); });

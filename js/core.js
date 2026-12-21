@@ -139,7 +139,10 @@
       return { altura: ids.altura ? B_.unitById(ids.altura) : null, ritmo: ids.ritmo ? B_.unitById(ids.ritmo) : null, consulta: ids.consulta ? B_.unitById(ids.consulta) : null };
     }
     if (m < monday(th.startedAt)) return out({});
-    if (m > monday(today || todayISO())) return out(th.current);
+    var thisWeek = monday(today || todayISO());
+    if (m > thisWeek) return out(th.current);
+    /* Só a semana atual é fixada; semanas passadas não abertas mostram a trilha de agora, sem gravar nada. */
+    if (!th.weeks[m] && m < thisWeek) return out(th.current);
     if (!th.weeks[m]) {
       th.weeks[m] = { altura: th.current.altura, ritmo: th.current.ritmo, consulta: th.current.consulta };
       th.current.consulta = nextUnit(state, 'consulta', th.current.consulta);

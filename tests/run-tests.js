@@ -339,6 +339,49 @@ test('Questões de intervalo e acorde batem com o motor de teoria', function () 
     eq(T.chordSymbol(t.check.root, t.check.quality), t.answer, t.prompt);
   }
 });
+test('Revisão: intervalo pedido é o intervalo cobrado, inclusive a oitava', function () {
+  var rng = seeded(99);
+  ['intervalo-simples', 'intervalo-aumdim'].forEach(function (sk) {
+    for (var i = 0; i < 600; i++) {
+      var q = C.drills.makeQuestion(sk, rng);
+      if (!q.check || !q.check.number) continue;
+      eq(q.answer, T.intervalLabel(q.check.number, q.check.quality), q.prompt);
+    }
+  });
+});
+test('Revisão: SubV e empréstimo sem grafias que ninguém escreve', function () {
+  var rng = seeded(77);
+  for (var i = 0; i < 600; i++) {
+    var a = C.drills.makeQuestion('subv', rng).answer, b = C.drills.makeQuestion('emprestimo', rng).answer;
+    ok(!/bb|##|^Cb|^Fb|^E#|^B#/.test(a), 'SubV: ' + a);
+    ok(!/bb|##|^Cb|^Fb|^E#|^B#/.test(b), 'empréstimo: ' + b);
+  }
+});
+test('Revisão: modo característico sem segunda opção verdadeira', function () {
+  var rng = seeded(55);
+  var ivs = { '6ª maior (num modo menor)': [5, 9], '2ª menor': [1, 1], '4ª aumentada': [3, 6], '7ª menor (num modo maior)': [6, 10], '6ª menor (num modo menor)': [5, 8], '5ª diminuta': [4, 6] };
+  var byName = {}; T.MODES.forEach(function (m) { byName[T.MODE_NAMES[m]] = m; });
+  for (var i = 0; i < 300; i++) {
+    var q = C.drills.makeQuestion('modo-caracteristica', rng);
+    var mode = byName[q.prompt.match(/modo (\S+)\?/)[1]];
+    var sc = T.modeScale('C', mode);
+    q.options.filter(function (o) { return o !== q.answer; }).forEach(function (o) {
+      var iv = ivs[o];
+      ok(T.pc(sc[iv[0]]) !== iv[1], q.prompt + ' tem também ' + o);
+    });
+  }
+});
+test('Revisão: textos de armadura, vozes e compassos', function () {
+  var rng = seeded(31);
+  for (var i = 0; i < 300; i++) {
+    var a = C.drills.makeQuestion('armadura-tom', rng).prompt;
+    ok(!/\d bemol\b(?! indica)|[2-7] bemol /.test(a), a);
+    var m = C.drills.makeQuestion('movimento-vozes', rng);
+    ok(m.check.highEnd > m.check.lowEnd, 'vozes cruzadas: ' + m.prompt);
+    var c = C.drills.makeQuestion('compasso-composto', rng).explain;
+    ok(!/figuras de \d/.test(c), c);
+  }
+});
 test('Nota na pauta: posição certa nas duas claves', function () {
   var D = C.drills;
   eq(D.staffPos('sol', { l: 4, oct: 4 }), 2);   /* Sol4 na 2ª linha */
@@ -356,6 +399,20 @@ test('Estado novo começa na primeira unidade de cada trilha', function () {
   var w = K.weekUnits(s, TODAY, TODAY);
   eq(w.altura.id, 'a-pauta'); eq(w.ritmo.id, 'r-valores'); eq(w.consulta.id, 'c-som');
   eq(s.theory.weeks[MON].altura, 'a-pauta');
+});
+test('Revisão: abrir uma semana passada não fixa unidade nem pula leitura de consulta', function () {
+  var s = K.createState('2026-12-01');
+  var before = s.theory.current.consulta;
+  var w = K.weekUnits(s, '2026-12-08', TODAY);
+  eq(s.theory.weeks['2026-12-07'], undefined, 'fixou semana passada');
+  eq(s.theory.current.consulta, before, 'pulou leitura de consulta');
+  eq(w.altura.id, 'a-pauta');
+});
+test('Revisão: junção mantém a data de início mais antiga', function () {
+  var base = S.toDocs(K.createState(TODAY));
+  var a = S.fromDocs(JSON.parse(JSON.stringify(base)), TODAY), b = S.fromDocs(JSON.parse(JSON.stringify(base)), TODAY);
+  a.theory.startedAt = '2026-12-18'; b.theory.startedAt = '2026-12-10';
+  eq(S.fromDocs(S.merge3(S.toDocs(a), base, S.toDocs(b)), TODAY).theory.startedAt, '2026-12-10');
 });
 test('Semana anterior ao início da trilha não recebe unidade', function () {
   var s = K.createState(TODAY);

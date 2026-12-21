@@ -129,7 +129,7 @@
     if (l.theory || r.theory) {
       var units = mergeMap(lt.units, bt.units, rt.units);
       out.theory = {
-        startedAt: pick3(lt.startedAt, bt.startedAt, rt.startedAt),
+        startedAt: [lt.startedAt, rt.startedAt].filter(Boolean).sort()[0] || bt.startedAt,   /* a mais antiga */
         units: units,
         weeks: mergeMap(lt.weeks, bt.weeks, rt.weeks),
         pageFixes: mergeMap(lt.pageFixes, bt.pageFixes, rt.pageFixes),
