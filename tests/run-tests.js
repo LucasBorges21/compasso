@@ -4,6 +4,7 @@ require('../js/theory.js');
 require('../js/data.js');
 require('../js/guides.js');
 require('../js/books.js');
+require('../js/drills.js');
 require('../js/core.js');
 require('../js/store.js');
 var C = globalThis.Compasso, K = C.core, T = C.theory, GD = C.guides, S = C.store;
@@ -306,6 +307,45 @@ test('Trilhas na ordem do nível do usuário', function () {
   eq(B.unitsOf('ritmo')[0].id, 'r-valores');
   ok(B.unitsOf('consulta').length >= 6);
   eq(B.unitById('h-emprestimo').refs[0].src, 'chediak');
+});
+
+console.log('\nQuestões');
+function seeded(seed) { return function () { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; }; }
+test('Todo tipo de questão das unidades existe', function () {
+  C.books.UNITS.forEach(function (u) { u.skills.forEach(function (s) { ok(C.drills.SKILLS[s], 'falta o gerador ' + s + ' (' + u.id + ')'); }); });
+});
+test('Cada gerador produz questões válidas em 300 sorteios', function () {
+  var rng = seeded(42);
+  Object.keys(C.drills.SKILLS).forEach(function (s) {
+    for (var i = 0; i < 300; i++) {
+      var q = C.drills.makeQuestion(s, rng);
+      var all = q.prompt + '|' + q.options.join('|') + '|' + q.answer + '|' + q.explain;
+      ok(q.options.length >= 3 && q.options.length <= 4, s + ': ' + q.options.length + ' opções');
+      eq(new Set(q.options).size, q.options.length, s + ' opções repetidas: ' + q.options.join(' / '));
+      ok(q.options.indexOf(q.answer) >= 0, s + ': resposta fora das opções');
+      ok(!/undefined|NaN|null|♯♯♯|♭♭♭/.test(all), s + ': ' + all);
+      ok(!q.options.some(function (o) { return /\?/.test(o); }), s + ': opção com ?: ' + q.options.join(' / '));
+      ok(q.explain && q.explain.length > 5, s + ': sem explicação');
+      if (q.staff) ok(q.staff.clef === 'sol' || q.staff.clef === 'fa', s);
+    }
+  });
+});
+test('Questões de intervalo e acorde batem com o motor de teoria', function () {
+  var rng = seeded(7);
+  for (var i = 0; i < 200; i++) {
+    var q = C.drills.makeQuestion('intervalo-aumdim', rng);
+    if (q.check) eq(T.intervalName(q.check.a, q.check.b).label, q.answer, q.prompt);
+    var t = C.drills.makeQuestion('tetrade-cifra', rng);
+    eq(T.chordSymbol(t.check.root, t.check.quality), t.answer, t.prompt);
+  }
+});
+test('Nota na pauta: posição certa nas duas claves', function () {
+  var D = C.drills;
+  eq(D.staffPos('sol', { l: 4, oct: 4 }), 2);   /* Sol4 na 2ª linha */
+  eq(D.staffPos('sol', { l: 2, oct: 4 }), 0);   /* Mi4 na 1ª linha */
+  eq(D.staffPos('fa', { l: 3, oct: 3 }), 6);    /* Fá3 na 4ª linha */
+  eq(D.staffPos('fa', { l: 4, oct: 2 }), 0);    /* Sol2 na 1ª linha */
+  eq(D.staffPosText(2), '2ª linha'); eq(D.staffPosText(3), '2º espaço'); eq(D.staffPosText(-2), '1ª linha suplementar inferior');
 });
 
 console.log('\nPasso a passo dos exercícios');
