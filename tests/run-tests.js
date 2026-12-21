@@ -404,6 +404,8 @@ test('Nivelamento sugere dispensar só unidades com 2 de 2', function () {
   var r = K.recordAttempt(s, sess, answers, 300000, TODAY);
   ok(r.placement.skip.indexOf(firstUnit) >= 0, 'deveria dispensar ' + firstUnit);
   ok(r.placement.skip.indexOf(wrongUnit) < 0, 'não deveria dispensar ' + wrongUnit);
+  var s0 = K.createState(TODAY), sess0 = K.buildSession(s0, 'nivelamento', null, TODAY, seeded(15));
+  eq(K.recordAttempt(s0, sess0, sess0.questions.map(function () { return false; }), 1, TODAY).placement.applied, true, 'sem nada a dispensar, já está aplicado');
   eq(s.theory.current.altura, 'a-pauta', 'aplicou sem confirmação');
   K.applyPlacement(s, ['a-pauta', 'a-semitom', 'r-valores'], TODAY);
   eq(s.theory.current.altura, 'a-intervalos'); eq(s.theory.current.ritmo, 'r-compasso');

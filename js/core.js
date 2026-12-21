@@ -241,7 +241,7 @@
     }
     if (session.kind === 'nivelamento') {
       var skip = Object.keys(units).filter(function (id) { return units[id].total >= 2 && units[id].right === units[id].total; });
-      th.placement = { date: today, skip: skip, applied: false };
+      th.placement = { date: today, skip: skip, applied: !skip.length };
       result.placement = th.placement;
     }
     return result;

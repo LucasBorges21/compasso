@@ -500,5 +500,12 @@
     };
   }
 
-  C.guides = { GUIDES: GUIDES, BY_ID: BY_ID, guideFor: guideFor, varsFor: varsFor, distribute: distribute, fill: fill };
+  /* Blocos de teoria que passam a seguir a trilha de livros (papel de cada um na semana). */
+  var THEORY_ROLE = {
+    'seg-t1': 'altura-ler', 'ter-t1': 'altura-livro', 'qui-t1': 'altura-prova',
+    'qua-t1': 'ritmo-ler', 'sex-t1': 'ritmo-livro', 'ksex-t1': 'ritmo-livro',
+    'dom-t1': 'revisao'
+  };
+
+  C.guides = { GUIDES: GUIDES, BY_ID: BY_ID, THEORY_ROLE: THEORY_ROLE, guideFor: guideFor, varsFor: varsFor, distribute: distribute, fill: fill };
 })(typeof window !== 'undefined' ? window : globalThis);

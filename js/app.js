@@ -190,16 +190,17 @@
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
     return Promise.resolve(true);
   }
-  function copy(text) {
+  function copy(text, msg) {
+    msg = msg || 'Resumo copiado.';
     function fallback() {
-      var ta = document.getElementById('summary-text');
+      var ta = document.getElementById('summary-text') || document.getElementById('context-text');
       if (!ta) return;
       ta.select();
-      try { if (document.execCommand('copy')) { toast('Resumo copiado.'); return; } } catch (e) { /* segue */ }
+      try { if (document.execCommand('copy')) { toast(msg); return; } } catch (e) { /* segue */ }
       toast('Texto selecionado: use Copiar do seu aparelho.');
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(function () { toast('Resumo copiado.'); }, fallback);
+      navigator.clipboard.writeText(text).then(function () { toast(msg); }, fallback);
     } else fallback();
   }
 
@@ -210,18 +211,20 @@
     var m = h.match(/^(dia|semana)-(\d{4}-\d{2}-\d{2})$/);
     if (m) return { name: m[1], arg: m[2] };
     if (/^ideia-/.test(h)) return { name: 'caderno', arg: h };
+    if (/^treino-/.test(h)) return { name: 'treino', arg: h.slice(7) };
     return { name: h || 'hoje', arg: null };
   }
   function go(path) { location.hash = '#' + path; }
   window.addEventListener('hashchange', function () {
-    ui.completing = null; ui.editingLog = null; ui.summary = null; ui.importPreview = null; ui.confirm = null;
+    ui.completing = null; ui.editingLog = null; ui.summary = null; ui.importPreview = null; ui.confirm = null; ui.fixRef = null; ui.context = null;
+    if (route().name !== 'treino') ui.session = null;   /* sair do treino descarta a sessão em andamento */
     render(); window.scrollTo(0, 0);
   });
 
   function render() {
     var r = route();
     document.querySelectorAll('[data-nav]').forEach(function (a) {
-      var active = a.getAttribute('data-nav') === r.name || (r.name === 'dia' && a.getAttribute('data-nav') === 'hoje');
+      var active = a.getAttribute('data-nav') === r.name || ((r.name === 'dia' || r.name === 'treino') && a.getAttribute('data-nav') === 'hoje');
       if (active) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
     var html;
@@ -230,6 +233,7 @@
     else if (r.name === 'caderno') html = r.arg ? viewIdea(r.arg) : viewNotebook();
     else if (r.name === 'plano') html = viewPlan();
     else if (r.name === 'evolucao') html = viewProgress();
+    else if (r.name === 'treino') html = viewTreino(r.arg);
     else html = viewDay(today());
     view.innerHTML = accountBanner() + html;
     var auto = view.querySelector('[data-autofocus]');
@@ -242,7 +246,10 @@
   function viewDay(date) {
     var t = today(), isToday = date === t, future = date > t;
     var s = K.daySummary(state, date, t);
+    s.plan = s.plan.map(function (b) { return withTheory(b, date); });
+    s.next = withTheory(s.next, date);
     var theme = K.themeFor(state, date);
+    var wkU = weekUnitsFor(date);
     var dIdx = K.dow(date);
     var extras = K.extrasFor(state, date);
     var free = s.logs.filter(function (l) { return l.source === 'livre'; });
@@ -256,7 +263,8 @@
       (isToday ? '' : '<a class="link" href="#hoje">Voltar para hoje</a>') + '</div>');
     out.push('<h1>' + esc(D.DAY_FOCUS[dIdx]) + '</h1>');
     if (theme) {
-      out.push('<p class="theme"><span class="key-badge">' + esc(T.pt(T.note(theme.key))) + '</span>Semana ' + theme.number + ' do currículo, em ' + esc(T.keyName(theme.key)) + '. ' + esc(theme.fundamento) + '.</p>');
+      out.push('<p class="theme"><span class="key-badge">' + esc(T.pt(T.note(theme.key))) + '</span>Tonalidade da semana: ' + esc(T.keyName(theme.key)) + '.' +
+        (wkU.altura ? ' Teoria: ' + esc(wkU.altura.title) + '.' : '') + '</p>');
     }
     out.push('</header>');
 
@@ -328,11 +336,197 @@
     return m ? m[0] : t;
   }
   function summaryOf(b, date) {
+    if (b.theory) return b.theory.track === 'revisao' ? 'Revisão espaçada no app, com 15 questões.' : 'Unidade da semana, com leitura no livro e treino no app.';
     var gd = GD.guideFor(b, K.themeFor(state, date));
     return gd ? gd.goal : firstSentence(b.how);
   }
+
+  /* =========================================================
+     TRILHA TEÓRICA
+     ========================================================= */
+  var BK = C.books, DR = C.drills;
+  /* Unidades da semana; se a semana foi fixada agora, salva. */
+  function weekUnitsFor(date) {
+    var before = JSON.stringify(state.theory.weeks);
+    var w = K.weekUnits(state, date, today());
+    if (JSON.stringify(state.theory.weeks) !== before) saveSoon();
+    return w;
+  }
+  function theoryOf(block, date) {
+    var role = GD.THEORY_ROLE[block.id];
+    if (!role || block.ownHow) return null;
+    var w = weekUnitsFor(date);
+    if (role === 'revisao') return (w.altura || w.ritmo) ? { role: role, track: 'revisao', unit: w.altura || w.ritmo } : null;
+    var track = role.split('-')[0];
+    return w[track] ? { role: role, track: track, unit: w[track] } : null;
+  }
+  /* O bloco de teoria da grade recebe o título e o roteiro da unidade da semana. */
+  function withTheory(block, date) {
+    if (!block) return block;
+    var th = theoryOf(block, date);
+    if (!th) return block;
+    var b = K.clone(block);
+    b.title = th.track === 'altura' ? 'Teoria: ' + th.unit.title : th.track === 'ritmo' ? 'Ritmo: ' + th.unit.title : 'Revisão de teoria';
+    b.theory = th;
+    return b;
+  }
+  function lastAttempt(unitId, kind) {
+    for (var i = state.drills.length - 1; i >= 0; i--) {
+      var a = state.drills[i];
+      if ((!unitId || a.unitId === unitId) && (!kind || a.kind === kind)) return a;
+    }
+    return null;
+  }
+  function fmtMs(ms) { var s = Math.round(ms / 1000); return Math.floor(s / 60) + 'min' + String(s % 60).padStart(2, '0'); }
+  function refsHtml(unit) {
+    return '<ul class="book-refs">' + unit.refs.map(function (r) {
+      var key = BK.refKey(r);
+      var fixing = ui.fixRef === key;
+      return '<li><span class="ref-main">' + esc(BK.refLabel(r, state.theory.pageFixes)) + (r.main ? '' : ' <span class="muted">(complementar)</span>') + '</span>' +
+        '<span class="muted small">' + esc(BK.refTitle(r)) + '</span>' +
+        (fixing
+          ? '<form class="inline-form page-fix" data-form="page-fix" data-key="' + esc(key) + '"><label><span>Páginas na sua edição</span><input name="pages" value="' + esc(state.theory.pageFixes[key] || BK.pagesFor(r)) + '" placeholder="ex.: 71–74" data-autofocus></label><button class="btn small" type="submit">Salvar</button><button class="btn small ghost" type="button" data-act="fix-ref" data-id="">Cancelar</button></form>'
+          : '<button class="link small" data-act="fix-ref" data-id="' + esc(key) + '">' + (r.src === 'guest' ? 'anotar a página' : 'corrigir a página') + '</button>') +
+        '</li>';
+    }).join('') + '</ul>';
+  }
+  function theoryGuideHtml(b, date) {
+    var th = b.theory, u = th.unit, isToday = date === today();
+    if (th.track === 'revisao') {
+      var lr = lastAttempt(null, 'revisao');
+      return '<div class="guide"><p class="goal">Revisão espaçada: 15 questões, 5 da unidade da semana e 10 das unidades anteriores, com mais peso no que você tem errado.</p>' +
+        (lr ? '<p class="muted small">Última revisão: ' + lr.right + ' de ' + lr.total + ', em ' + K.shortDate(lr.date) + '.</p>' : '') +
+        '<div class="actions"><a class="btn primary" href="#treino-revisao">Começar a revisão</a></div></div>';
+    }
+    var mains = u.refs.filter(function (r) { return r.main; }).map(function (r) { return BK.refLabel(r, state.theory.pageFixes); });
+    var comps = u.refs.filter(function (r) { return !r.main; }).map(function (r) { return BK.refLabel(r, state.theory.pageFixes); });
+    var LER = 'Leia ' + mains.join(' e ') + ', com o instrumento ao lado para tocar os exemplos.';
+    var LIVRO = (u.bookExercises || 'Releia o trecho principal e toque os exemplos.') + (comps.length ? ' Leitura complementar: ' + comps.join('; ') + '.' : '');
+    var TREINO = 'Treine no app: 12 questões com correção na hora. Repita até errar pouco.';
+    var PROVA = 'Faça a prova da unidade: 15 questões. Com 14 acertos ou mais (90%), a unidade está dominada e a próxima entra na semana seguinte.';
+    var steps = { 'altura-ler': [[8, LER], [7, TREINO]], 'altura-livro': [[8, LIVRO], [7, TREINO]], 'altura-prova': [[6, TREINO], [9, PROVA]],
+      'ritmo-ler': [[8, LER], [7, TREINO]], 'ritmo-livro': [[7, LIVRO], [8, PROVA]] }[th.role];
+    var mins = GD.distribute(steps.map(function (x) { return x[0]; }), Math.max(steps.length, b.minutes));
+    var st = state.theory.units[u.id];
+    var la = lastAttempt(u.id);
+    var cur = state.theory.current[th.track];
+    var h = '<div class="guide"><p class="goal">Unidade da semana: <strong>' + esc(u.title) + '</strong>.</p>' + refsHtml(u) +
+      '<ol class="steps">' + steps.map(function (s, i) { return '<li><span class="st-min">' + mins[i] + ' min</span><span>' + esc(s[1]) + '</span></li>'; }).join('') + '</ol>' +
+      (u.apply ? '<p class="check"><strong>No instrumento.</strong> ' + esc(u.apply) + '</p>' : '') +
+      (la ? '<p class="muted small">Último ' + (la.kind === 'prova' ? 'resultado na prova' : 'treino') + ': ' + la.right + ' de ' + la.total + ', em ' + fmtMs(la.ms) + '.</p>' : '');
+    if (st && st.status === 'dominada') {
+      h += '<p class="mastered">Unidade dominada em ' + K.shortDate(st.date) + '.</p>';
+      if (isToday && cur && cur !== u.id) h += '<div class="actions"><button class="btn primary" data-act="start-next" data-id="' + th.track + '">Começar agora: ' + esc(BK.unitById(cur).title) + '</button></div>';
+    }
+    var provaDay = th.role === 'altura-prova' || th.role === 'ritmo-livro';
+    h += '<div class="actions"><a class="btn' + (provaDay ? '' : ' primary') + '" href="#treino-treino-' + esc(u.id) + '">Treinar</a>' +
+      '<a class="btn' + (provaDay ? ' primary' : '') + '" href="#treino-prova-' + esc(u.id) + '">Fazer a prova</a></div>';
+    return h + '</div>';
+  }
+
+  /* ---------- Tela de treino ---------- */
+  var KIND_TITLE = { treino: 'Treino', prova: 'Prova da unidade', revisao: 'Revisão de teoria', nivelamento: 'Teste de nivelamento' };
+  function parseTreino(arg) {
+    if (arg === 'nivelamento' || arg === 'revisao') return { kind: arg, unitId: null };
+    var m = String(arg || '').match(/^(treino|prova)-(.+)$/);
+    if (m && BK.unitById(m[2]) && BK.unitById(m[2]).skills.length) return { kind: m[1], unitId: m[2] };
+    return null;
+  }
+  function staffSvg(sf) {
+    var p = DR.staffPos(sf.clef, sf), y = function (pos) { return 110 - pos * 7; };
+    var lines = '';
+    for (var i = 0; i < 5; i++) lines += '<line x1="10" x2="230" y1="' + y(i * 2) + '" y2="' + y(i * 2) + '"/>';
+    var ledger = '';
+    for (var lp = -2; lp >= p; lp -= 2) ledger += '<line class="ledger" x1="128" x2="162" y1="' + y(lp) + '" y2="' + y(lp) + '"/>';
+    for (var hp = 10; hp <= p; hp += 2) ledger += '<line class="ledger" x1="128" x2="162" y1="' + y(hp) + '" y2="' + y(hp) + '"/>';
+    var clef = sf.clef === 'sol'
+      ? '<text class="clef" x="14" y="' + (y(2) + 16) + '" font-size="66">𝄞</text>'
+      : '<text class="clef" x="16" y="' + (y(6) + 13) + '" font-size="44">𝄢</text>';
+    return '<svg class="staff-svg" viewBox="0 0 240 150" role="img" aria-label="Nota na clave de ' + (sf.clef === 'sol' ? 'Sol' : 'Fá') + '">' +
+      lines + clef + ledger + '<ellipse cx="145" cy="' + y(p) + '" rx="8.5" ry="6.2" transform="rotate(-20 145 ' + y(p) + ')"/></svg>' +
+      '<p class="muted small center">Clave de ' + (sf.clef === 'sol' ? 'Sol' : 'Fá') + '</p>';
+  }
+  function viewTreino(arg) {
+    var p = parseTreino(arg);
+    if (!p) return '<header class="page-head"><h1>Treino não encontrado</h1></header><p><a class="link" href="#hoje">Voltar para hoje</a></p>';
+    var key = location.hash;
+    if (!ui.session || ui.session.key !== key) {
+      var sess = K.buildSession(state, p.kind, p.unitId, today());
+      ui.session = { key: key, kind: p.kind, unitId: p.unitId, questions: sess.questions, i: 0, answers: [], chosen: null, start: Date.now(), result: null };
+    }
+    var se = ui.session, unit = se.unitId ? BK.unitById(se.unitId) : null;
+    var title = KIND_TITLE[se.kind] + (unit ? ': ' + unit.title : '');
+    if (se.result) return treinoResult(se, unit, title);
+    var q = se.questions[se.i], n = se.questions.length;
+    var h = '<header class="page-head"><a class="link" href="#hoje">‹ Sair</a><h1 class="drill-title">' + esc(title) + '</h1>' +
+      '<div class="q-progress" aria-label="Questão ' + (se.i + 1) + ' de ' + n + '"><span style="width:' + ((se.i) / n * 100).toFixed(1) + '%"></span></div>' +
+      '<p class="muted small">Questão ' + (se.i + 1) + ' de ' + n + (se.kind === 'prova' ? '. Para dominar: 14 acertos.' : '') + '</p></header>';
+    h += '<section class="drill">' + (q.staff ? staffSvg(q.staff) : '') + '<p class="q-prompt">' + esc(q.prompt) + '</p><div class="q-options">';
+    q.options.forEach(function (o, i) {
+      var cls = 'q-opt';
+      if (se.chosen !== null) {
+        if (o === q.answer) cls += ' right';
+        else if (i === se.chosen) cls += ' wrong';
+      }
+      h += '<button class="' + cls + '" data-act="choose" data-id="' + i + '"' + (se.chosen !== null ? ' disabled' : '') + '>' + esc(o) + '</button>';
+    });
+    h += '</div>';
+    if (se.chosen !== null) {
+      var okA = se.answers[se.i];
+      h += '<div class="q-feedback ' + (okA ? 'ok' : 'no') + '"><p><strong>' + (okA ? 'Certo.' : 'A resposta é ' + esc(q.answer) + '.') + '</strong> ' + esc(q.explain) + '</p>' +
+        '<button class="btn primary" data-act="next-q" data-autofocus>' + (se.i < n - 1 ? 'Próxima' : 'Ver resultado') + '</button></div>';
+    }
+    return h + '</section>';
+  }
+  /* Bloco de teoria de hoje que corresponde ao treino, para somar os minutos. */
+  function todaysTheoryBlock(se, unit) {
+    var t = today();
+    var want = se.kind === 'revisao' ? 'revisao' : se.kind === 'nivelamento' ? 'altura' : unit.track;
+    return K.planFor(state, t).map(function (b) { return withTheory(b, t); }).filter(function (b) { return b.theory && b.theory.track === want; })[0] || null;
+  }
+  function treinoResult(se, unit, title) {
+    var r = se.result, a = r.attempt;
+    var pct = Math.round(100 * r.pct);
+    var h = '<header class="page-head"><a class="link" href="#hoje">‹ Hoje</a><h1 class="drill-title">' + esc(title) + '</h1></header>' +
+      '<section class="drill-result"><p class="big"><strong>' + a.right + '</strong><span> de ' + a.total + '</span></p>' +
+      '<p class="muted">' + pct + '% de acerto, em ' + fmtMs(a.ms) + '.</p>';
+    if (se.kind === 'prova') {
+      if (r.mastered) {
+        var cur = state.theory.current[unit.track];
+        h += '<p class="mastered">Unidade dominada. ' + (cur && cur !== unit.id ? 'A próxima, ' + esc(BK.unitById(cur).title) + ', entra na semana que vem.' : '') + '</p>';
+        if (cur && cur !== unit.id) h += '<div class="actions"><button class="btn" data-act="start-next" data-id="' + unit.track + '">Começar a próxima agora</button></div>';
+      } else {
+        h += '<p class="notice">Faltaram ' + (Math.ceil(0.9 * a.total) - a.right) + ' acertos para os 90%. A unidade continua na próxima semana; treine os tipos com mais erros abaixo.</p>';
+      }
+    }
+    if (se.kind === 'nivelamento') {
+      var skip = r.placement.skip;
+      if (state.theory.placement && state.theory.placement.applied) h += '<p class="mastered">Nivelamento aplicado.</p>';
+      else if (skip.length) {
+        h += '<p>Você acertou as duas questões destas unidades. Marque as que quer dispensar:</p><ul class="skip-list">' + skip.map(function (id) {
+          return '<li><label><input type="checkbox" data-skip="' + esc(id) + '" checked> ' + esc(BK.unitById(id).title) + '</label></li>';
+        }).join('') + '</ul><div class="actions"><button class="btn primary" data-act="apply-placement">Aplicar nivelamento</button></div>';
+      } else h += '<p>Nenhuma unidade dispensada: a trilha começa do início, o que é ótimo para firmar a base.</p>';
+    }
+    var sk = Object.keys(a.skills).sort(function (x, y) { return a.skills[x].right / a.skills[x].total - a.skills[y].right / a.skills[y].total; });
+    h += '<h2 class="sub">Por tipo de questão</h2><ul class="skill-rows">' + sk.map(function (k) {
+      var s = a.skills[k], p2 = Math.round(100 * s.right / s.total);
+      return '<li><span>' + esc(DR.SKILLS[k].label) + '</span><span class="skill-bar"><span style="width:' + p2 + '%"></span></span><span class="muted">' + s.right + '/' + s.total + '</span></li>';
+    }).join('') + '</ul>';
+    var mins = Math.max(1, Math.round(a.ms / 60000));
+    if (!se.logged) {
+      var blk = todaysTheoryBlock(se, unit);
+      h += '<div class="actions">' + (blk
+        ? '<button class="btn primary" data-act="log-drill">Somar ' + mins + ' min ao bloco “' + esc(blk.title) + '” de hoje</button>'
+        : '<button class="btn primary" data-act="log-drill">Registrar ' + mins + ' min de teoria hoje</button>') + '</div>';
+    } else h += '<p class="muted">Minutos registrados.</p>';
+    h += '<div class="actions"><button class="btn" data-act="restart-session">' + (se.kind === 'nivelamento' ? 'Refazer o teste' : 'Treinar de novo') + '</button><a class="btn ghost" href="#hoje">Voltar para hoje</a></div></section>';
+    return h;
+  }
+
   /* Passo a passo do exercício, com os minutos ajustados à duração do bloco. */
   function guideHtml(b, date) {
+    if (b.theory) return theoryGuideHtml(b, date);
     var gd = GD.guideFor(b, K.themeFor(state, date));
     if (!gd) return '<p class="how">' + esc(b.how || 'Sem instruções.') + '</p>';
     return '<div class="guide"><p class="goal">' + esc(gd.goal) + '</p>' +
@@ -526,6 +720,7 @@
     function ta(field, label, ph) {
       return '<label><span>' + label + '</span><textarea rows="3" data-bind="week" data-date="' + mon + '" data-field="' + field + '" placeholder="' + esc(ph) + '">' + esc(n[field] || '') + '</textarea></label>';
     }
+    out.push(weekTheoryHtml(mon));
     out.push('<section class="notes"><div class="slot-head"><h2>Revisão da semana</h2><span class="muted">salva sozinha</span></div><div class="notes-grid">' +
       ta('evidence', 'O que consegui tocar', 'Evidências: o que você já toca e mostraria a alguém') +
       ta('hard', 'Dificuldades', 'O que ainda trava') +
@@ -541,10 +736,86 @@
     } else {
       out.push('<button class="btn primary" data-act="summary" data-date="' + mon + '">Gerar resumo</button>');
     }
+    out.push('<details class="context"' + (ui.context ? ' open' : '') + '><summary>Contexto completo para IA (JSON)</summary>' +
+      '<p class="hint">Tudo o que uma IA precisa para montar a próxima semana: perfil, instrumentos, unidades da trilha, acertos por tipo de questão, minutos das últimas semanas e ideias. Inclui o formato em que a proposta de semana deve voltar.</p>' +
+      (ui.context
+        ? '<textarea id="context-text" class="summary" rows="10" readonly>' + esc(ui.context) + '</textarea><div class="actions"><button class="btn primary" data-act="copy-context">Copiar contexto</button></div>'
+        : '<button class="btn" data-act="make-context">Gerar contexto</button>') + '</details>');
     out.push('</section>');
     return out.join('');
   }
 
+  function unitChip(id) {
+    var st = state.theory.units[id], cur = state.theory.current;
+    if (st && st.status === 'dominada') return '<span class="chip-st st-done">dominada</span>';
+    if (st && st.status === 'dispensada') return '<span class="chip-st st-skip">dispensada</span>';
+    if (cur.altura === id || cur.ritmo === id) return '<span class="chip-st st-cur">atual</span>';
+    return '';
+  }
+  function weekTheoryHtml(mon) {
+    var w = K.weekUnits(state, mon, today());
+    if (!w.altura && !w.ritmo) return '';
+    var att = state.drills.filter(function (a) { return a.date >= mon && a.date <= K.addDays(mon, 6) && a.kind !== 'nivelamento'; });
+    function row(label, u) {
+      if (!u) return '';
+      return '<li><span class="muted small">' + label + '</span><strong>' + esc(u.title) + '</strong> ' + unitChip(u.id) +
+        '<span class="muted small">' + u.refs.filter(function (r) { return r.main; }).map(function (r) { return esc(BK.refLabel(r, state.theory.pageFixes)); }).join('; ') + '</span></li>';
+    }
+    return '<section class="slot"><div class="slot-head"><h2>Teoria da semana</h2><span class="muted">' + att.length + ' treino' + (att.length === 1 ? '' : 's') + '</span></div>' +
+      '<ul class="week-units">' + row('Teoria e harmonia', w.altura) + row('Ritmo', w.ritmo) + row('Leitura de consulta, sem prova', w.consulta) + '</ul></section>';
+  }
+  function theoryPlanHtml() {
+    var th = state.theory, t = today();
+    var h = '<section class="slot"><div class="slot-head"><h2>Trilha de teoria</h2><span class="muted">Med, Chediak e Guest</span></div>';
+    if (!th.placement) {
+      h += '<div class="banner"><p><strong>Teste de nivelamento.</strong> 28 questões, umas 10 a 15 minutos. As unidades em que você acertar tudo podem ser dispensadas, e a trilha começa no ponto certo para você.</p>' +
+        '<div class="actions"><a class="btn primary" href="#treino-nivelamento">Fazer o teste</a></div></div>';
+    } else {
+      var nd = Object.keys(th.units).filter(function (k) { return th.units[k].status === 'dispensada'; }).length;
+      h += '<p class="muted small">Nivelamento feito em ' + K.shortDate(th.placement.date) + (th.placement.applied ? ': ' + nd + ' unidade' + (nd === 1 ? '' : 's') + ' dispensada' + (nd === 1 ? '' : 's') : ', ainda não aplicado') + '. <a class="link" href="#treino-nivelamento">Refazer</a></p>';
+    }
+    [['altura', 'Teoria e harmonia'], ['ritmo', 'Ritmo']].forEach(function (tr) {
+      var list = BK.unitsOf(tr[0]);
+      var done = list.filter(function (u) { return K.isDone(state, u.id); }).length;
+      h += '<h3 class="track-title">' + tr[1] + ' <span class="muted small">' + done + ' de ' + list.length + ' concluídas</span></h3>' +
+        '<div class="dist track-bar"><span style="flex:' + done + ';--c:var(--ok)"></span><span style="flex:' + (list.length - done) + ';--c:var(--rule)"></span></div>' +
+        '<details class="units"><summary>Ver as ' + list.length + ' unidades</summary><ol class="unit-list">' + list.map(function (u) {
+          return '<li class="' + (th.current[tr[0]] === u.id ? 'is-cur' : '') + '"><div><span class="u-title">' + esc(u.title) + '</span> ' + unitChip(u.id) +
+            '<span class="muted small">' + u.refs.map(function (r) { return esc(BK.refLabel(r, th.pageFixes)); }).join('; ') + '</span></div>' +
+            (u.skills.length ? '<a class="link small" href="#treino-treino-' + esc(u.id) + '">Treinar</a>' : '') + '</li>';
+        }).join('') + '</ol></details>' +
+        '<label class="inline"><span>Unidade atual</span><select data-act-change="set-unit" data-id="' + tr[0] + '">' + list.map(function (u) {
+          return '<option value="' + esc(u.id) + '"' + (th.current[tr[0]] === u.id ? ' selected' : '') + '>' + esc(u.title) + '</option>';
+        }).join('') + '</select></label>';
+    });
+    h += '<details class="history"><summary>Livros de referência</summary><ul>' + Object.keys(BK.SOURCES).map(function (k) {
+      var so = BK.SOURCES[k];
+      return '<li><span>' + esc(so.author + ', ' + so.title + (so.volume ? ', ' + so.volume : '')) + '</span><span class="muted">' + esc(so.edition) + '</span></li>';
+    }).join('') + '</ul><p class="hint">Páginas do Chediak seguem a 21ª edição; o Guest é citado por seção. Em cada referência você pode corrigir ou anotar a página da sua edição.</p></details>';
+    return h + '</section>';
+  }
+  function theoryProgressHtml() {
+    var t = today(), stats = K.skillStats(state, t, 30);
+    var keys = Object.keys(stats).sort(function (a, b) { return stats[a].right / stats[a].total - stats[b].right / stats[b].total; });
+    var alt = BK.unitsOf('altura'), rit = BK.unitsOf('ritmo');
+    var dAlt = alt.filter(function (u) { return K.isDone(state, u.id); }).length, dRit = rit.filter(function (u) { return K.isDone(state, u.id); }).length;
+    var recent = state.drills.slice(-6).reverse();
+    var h = '<section class="slot"><div class="slot-head"><h2>Teoria</h2><span class="muted">habilidade demonstrada</span></div>' +
+      '<div class="stats">' + stat(dAlt + ' de ' + alt.length, 'unidades de teoria e harmonia') + stat(dRit + ' de ' + rit.length, 'unidades de ritmo') + stat(String(state.drills.length), 'treinos feitos') + '</div>';
+    if (keys.length) {
+      h += '<h3 class="track-title">Acerto por tipo de questão <span class="muted small">últimos 30 dias, do mais fraco ao mais forte</span></h3><ul class="skill-rows">' + keys.map(function (k) {
+        var p = Math.round(100 * stats[k].right / stats[k].total);
+        return '<li><span>' + esc(DR.SKILLS[k] ? DR.SKILLS[k].label : k) + '</span><span class="skill-bar"><span style="width:' + p + '%"></span></span><span class="muted">' + p + '%</span></li>';
+      }).join('') + '</ul>';
+    } else h += '<p class="muted">Nenhum treino ainda. Comece pelo teste de nivelamento, na tela Plano.</p>';
+    if (recent.length) {
+      h += '<h3 class="track-title">Últimos treinos</h3><ul class="day-list plain">' + recent.map(function (a) {
+        var u = a.unitId ? BK.unitById(a.unitId) : null;
+        return '<li><span>' + K.shortDate(a.date) + ', ' + esc(KIND_TITLE[a.kind] + (u ? ': ' + u.title : '')) + '</span><strong>' + a.right + '/' + a.total + '</strong></li>';
+      }).join('') + '</ul>';
+    }
+    return h + '</section>';
+  }
   function stat(big, small) { return '<div class="stat"><strong>' + esc(big) + '</strong><span>' + esc(small) + '</span></div>'; }
 
   function weekStaff(w, t) {
@@ -662,7 +933,8 @@
     out.push('<p class="hint">Ativar ou tirar o teclado recria a grade padrão a partir da data, e as edições manuais feitas depois dela são substituídas.</p></section>');
 
     /* Tema */
-    out.push('<section class="slot"><div class="slot-head"><h2>Tema da semana</h2></div>');
+    out.push(theoryPlanHtml());
+    out.push('<section class="slot"><div class="slot-head"><h2>Tonalidade e entrega autoral da semana</h2></div>');
     if (theme) {
       out.push('<div class="theme-card"><p class="tc-head"><span class="key-badge">' + esc(T.pt(T.note(theme.key))) + '</span>Semana ' + theme.number + ' de 48, mês ' + theme.month + '</p>' +
         '<dl><dt>Fundamento</dt><dd>' + esc(theme.fundamento) + '</dd><dt>Leitura, ouvido e ritmo</dt><dd>' + esc(theme.ouvido) + '</dd>' +
@@ -774,6 +1046,7 @@
     out.push('<header class="page-head"><h1>Evolução</h1><p class="theme">Tempo praticado e habilidade demonstrada aparecem separados: horas mostram constância, evidências mostram aprendizado.</p></header>');
     out.push('<section class="stats">' + stat(fmt(tot.minutes), 'estudados desde ' + K.shortDate(state.settings.startDate)) + stat(String(tot.studiedDays), 'dias com estudo') + stat(String(tot.goalDays), 'dias com 60 minutos ou mais') + '</section>');
 
+    out.push(theoryProgressHtml());
     out.push('<section class="slot"><div class="slot-head"><h2>Últimas 12 semanas</h2><span class="muted">linhas em 7h (mínimo) e 10h (ideal)</span></div><div class="weeks-chart">' +
       '<span class="ref" style="bottom:' + (420 / max * 100) + '%"></span><span class="ref strong" style="bottom:' + (600 / max * 100) + '%"></span>' +
       hist.map(function (h) {
@@ -828,7 +1101,7 @@
      EVENTOS
      ========================================================= */
   function findBlock(date, id) {
-    return K.planFor(state, date).concat(K.extrasFor(state, date)).filter(function (b) { return b.id === id; })[0];
+    return withTheory(K.planFor(state, date).concat(K.extrasFor(state, date)).filter(function (b) { return b.id === id; })[0], date);
   }
   function currentDate() { var r = route(); return r.name === 'dia' && K.isDate(r.arg) ? r.arg : today(); }
 
@@ -854,6 +1127,47 @@
         case 'dismiss': K.dismiss(state, date, id); commit('Dispensado.'); break;
         case 'remove-extra': K.removeExtra(state, date, id); commit('Tirado de hoje.'); break;
         case 'cancel-confirm': ui.confirm = null; render(); break;
+        case 'choose': {
+          var se = ui.session;
+          if (!se || se.chosen !== null) break;
+          var q = se.questions[se.i];
+          se.chosen = +id; se.answers[se.i] = q.options[+id] === q.answer;
+          render(); break;
+        }
+        case 'next-q': {
+          var se2 = ui.session;
+          if (!se2) break;
+          if (se2.i < se2.questions.length - 1) { se2.i++; se2.chosen = null; render(); window.scrollTo(0, 0); break; }
+          se2.result = K.recordAttempt(state, { kind: se2.kind, unitId: se2.unitId, questions: se2.questions }, se2.answers, Date.now() - se2.start, today());
+          save(); render(); window.scrollTo(0, 0); break;
+        }
+        case 'restart-session': ui.session = null; render(); window.scrollTo(0, 0); break;
+        case 'apply-placement': {
+          var ids = Array.prototype.map.call(view.querySelectorAll('[data-skip]:checked'), function (c) { return c.getAttribute('data-skip'); });
+          K.applyPlacement(state, ids, today());
+          commit(ids.length ? 'Nivelamento aplicado: ' + ids.length + ' unidade' + (ids.length > 1 ? 's dispensadas.' : ' dispensada.') : 'Nivelamento aplicado.');
+          break;
+        }
+        case 'log-drill': {
+          var s3 = ui.session;
+          if (!s3 || !s3.result || s3.logged) break;
+          var t3 = today(), mins3 = Math.max(1, Math.round(s3.result.attempt.ms / 60000));
+          var u3 = s3.unitId ? BK.unitById(s3.unitId) : null;
+          var blk3 = todaysTheoryBlock(s3, u3);
+          if (blk3) {
+            var prev = K.logsFor(state, t3).filter(function (l) { return l.blockId === blk3.id; })[0];
+            K.completeBlock(state, t3, blk3, (prev ? prev.minutes : 0) + mins3, { note: prev ? prev.note : 'Treino no app' }, t3);
+          } else {
+            K.addFreeLog(state, t3, { title: (KIND_TITLE[s3.kind] + (u3 ? ': ' + u3.title : '')), instrument: 'geral', area: u3 && u3.track === 'ritmo' ? 'leitura' : 'teoria', minutes: mins3, place: 'casa' }, t3);
+          }
+          s3.logged = true;
+          commit('Registrado: ' + mins3 + ' min.');
+          break;
+        }
+        case 'start-next': K.startNextUnit(state, id, today()); commit('Nova unidade nesta semana: ' + BK.unitById(state.theory.current[id]).title + '.'); break;
+        case 'fix-ref': ui.fixRef = id || null; render(); break;
+        case 'copy-context': copy(ui.context || '', 'Contexto copiado.'); break;
+        case 'make-context': ui.context = JSON.stringify(K.studentContext(state, today()), null, 2); render(); break;
         case 'login':
           FB.signIn().catch(function (err) { toast(err && err.message ? err.message : 'Não foi possível entrar.'); });
           break;
@@ -966,6 +1280,10 @@
         if (!title) return;
         state.repertoire.push({ id: K.uid('rep'), title: title, author: String(fd.get('author') || ''), focus: String(fd.get('focus') || ''), inFocus: false, status: 'a começar', notes: '' });
         commit('Música adicionada.');
+      } else if (kind === 'page-fix') {
+        var pk = form.getAttribute('data-key'), pv = String(fd.get('pages') || '').trim();
+        if (pv) state.theory.pageFixes[pk] = pv; else delete state.theory.pageFixes[pk];
+        ui.fixRef = null; commit('Página salva.');
       } else if (kind === 'checkpoint') {
         var cdate = fd.get('date');
         if (!K.isDate(cdate) || cdate > today()) { toast('Escolha uma data até hoje.'); return; }
@@ -1020,6 +1338,7 @@
   view.addEventListener('change', function (e) {
     var el = e.target, act = el.getAttribute('data-act-change');
     if (el.getAttribute('data-bind') === 'idea' && el.tagName === 'SELECT') { save(); return; }
+    if (act === 'set-unit') { K.setCurrentUnit(state, el.getAttribute('data-id'), el.value, today()); commit('Unidade atual: ' + BK.unitById(el.value).title + '.'); return; }
     if (act === 'set-theme') { K.setWeekTheme(state, el.getAttribute('data-date'), +el.value); commit('Tema da semana atualizado.'); }
     else if (act === 'import-file') {
       var file = el.files && el.files[0];
