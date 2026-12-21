@@ -20,6 +20,17 @@ O arquivo `index.html` desta pasta também abre direto no navegador, mas aí os 
 
 Praticou algo fora do plano? Use **Registrar prática fora da lista**. Para lançar um dia passado, navegue com as setas ‹ › ao lado da data ou abra o dia na tela Semana.
 
+## Estudar teoria com os livros
+
+1. Na primeira vez, abra **Plano > Trilha de teoria > Fazer o teste**. São 28 questões, e o resultado sugere as unidades que você já domina. Você confirma o que dispensar.
+2. Os blocos de teoria do trajeto mostram a unidade da semana, com livro, capítulo e páginas. Toque no bloco para ver o roteiro do dia.
+3. **Treinar** abre 12 questões com correção na hora. **Fazer a prova** abre 15 questões: com 14 acertos, a unidade está dominada e a próxima entra na semana seguinte.
+4. No fim de cada treino, o app sugere somar os minutos ao bloco de teoria do dia. Ele nunca registra tempo sozinho.
+5. Se a página da sua edição for outra, toque em **corrigir a página** na referência.
+6. No domingo, a revisão mistura questões das unidades anteriores, com mais peso no que você tem errado.
+
+O que você acerta por tipo de questão aparece em **Evolução > Teoria**.
+
 ## Fazer cópia de segurança
 
 Em **Plano**, na seção **Seus dados**, toque em **Baixar cópia de segurança**. Guarde o arquivo `.json` no Drive ou no e-mail. Para restaurar, use **Restaurar de um arquivo**. O app confere o arquivo, mostra o que tem nele e pede confirmação. Antes de substituir, ele baixa uma cópia dos dados atuais.
