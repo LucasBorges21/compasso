@@ -216,6 +216,59 @@ test('Perguntas de revisão sempre têm resposta', function () {
   for (var i = 0; i < 300; i++) { var q = T.reviewQuestion(); ok(q.q && q.a && !/undefined/.test(q.a + q.q), JSON.stringify(q)); }
 });
 
+console.log('\nTeoria ampliada');
+var N = function (s) { return T.note(s); };
+test('Nome de intervalos simples, aumentados, diminutos e compostos', function () {
+  eq(T.intervalName(N('C'), N('F#')).label, '4ª aumentada');
+  eq(T.intervalName(N('E'), N('C')).label, '6ª menor');
+  eq(T.intervalName(N('C'), N('D'), 1).label, '9ª maior');
+  eq(T.intervalName(N('C'), N('C')).label, 'uníssono');
+  eq(T.intervalName(N('C'), N('C'), 1).label, '8ª justa');
+  eq(T.intervalName(N('B'), N('F')).label, '5ª diminuta');
+  eq(T.intervalName(N('Eb'), N('C#')).label, '6ª aumentada');
+  eq(T.intervalName(N('G'), N('F')).label, '7ª menor');
+});
+test('Construir intervalo pelo nome', function () {
+  eq(T.pt(T.intervalUp(N('D'), 6, 'm')), 'Si♭');
+  eq(T.pt(T.intervalUp(N('C'), 4, 'A')), 'Fá♯');
+  eq(T.pt(T.intervalUp(N('E'), 3, 'M')), 'Sol♯');
+  eq(T.pt(T.intervalUp(N('F'), 5, 'd')), 'Dó♭');
+  eq(T.pt(T.intervalUp(N('A'), 2, 'A')), 'Si♯');
+});
+test('Armaduras nos dois sentidos', function () {
+  var s = T.keySignature('E', 'maior');
+  eq(s.count, 4); eq(s.type, '♯'); eq(s.notes.join(' '), 'Fá♯ Dó♯ Sol♯ Ré♯');
+  eq(T.keySignature('Bb', 'maior').notes.join(' '), 'Si♭ Mi♭');
+  eq(T.keySignature('C', 'maior').count, 0);
+  eq(T.keySignature('F#', 'menor').notes.join(' '), 'Fá♯ Dó♯ Sol♯');
+  var k = T.keyFromSignature(3, '♭');
+  eq(k.major, 'Mi♭ maior'); eq(k.minor, 'Dó menor');
+  eq(T.keyFromSignature(0, '').minor, 'Lá menor');
+});
+test('Escalas menores nas três formas', function () {
+  eq(T.minorScale('A', 'natural').map(T.pt).join(' '), 'Lá Si Dó Ré Mi Fá Sol');
+  eq(T.minorScale('A', 'harmonica').map(T.pt).join(' '), 'Lá Si Dó Ré Mi Fá Sol♯');
+  eq(T.minorScale('A', 'melodica').map(T.pt).join(' '), 'Lá Si Dó Ré Mi Fá♯ Sol♯');
+  eq(T.minorScale('C', 'harmonica').map(T.pt).join(' '), 'Dó Ré Mi♭ Fá Sol Lá♭ Si');
+});
+test('Modos', function () {
+  eq(T.modeScale('D', 'dorico').map(T.pt).join(' '), 'Ré Mi Fá Sol Lá Si Dó');
+  eq(T.modeScale('F', 'lidio').map(T.pt).join(' '), 'Fá Sol Lá Si Dó Ré Mi');
+  eq(T.modeScale('G', 'mixolidio').map(T.pt).join(' '), 'Sol Lá Si Dó Ré Mi Fá');
+  eq(T.modeScale('E', 'frigio').map(T.pt).join(' '), 'Mi Fá Sol Lá Si Dó Ré');
+  eq(T.modeScale('B', 'locrio').map(T.pt).join(' '), 'Si Dó Ré Mi Fá Sol Lá');
+});
+test('Mais acordes e cifras no padrão Chediak', function () {
+  eq(T.chordNotes('C', '°7').map(T.pt).join(' '), 'Dó Mi♭ Sol♭ Si♭♭');
+  eq(T.chordNotes('C', '°').map(T.pt).join(' '), 'Dó Mi♭ Sol♭');
+  eq(T.chordNotes('C', '(#5)').map(T.pt).join(' '), 'Dó Mi Sol♯');
+  eq(T.chordNotes('A', 'm(7M)').map(T.pt).join(' '), 'Lá Dó Mi Sol♯');
+  eq(T.chordSymbol(N('F#'), 'm7(b5)'), 'F#m7(b5)');
+  eq(T.chordSymbol(N('Bb'), '7M'), 'Bb7M');
+  eq(T.chordSymbol(N('C'), '°7'), 'C°');
+  eq(T.chordSymbol(N('D'), '(#5)'), 'D(#5)');
+});
+
 console.log('\nPasso a passo dos exercícios');
 test('Todo bloco das duas grades tem passo a passo', function () {
   [C.data.BASE, C.data.KEYS_ON].forEach(function (grid) {
