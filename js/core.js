@@ -106,6 +106,209 @@
     return t;
   }
 
+  /* ---------- Trilha teórica ---------- */
+  var PLACEMENT_UNITS = ['a-pauta', 'a-semitom', 'a-intervalos', 'a-aumdim', 'a-compostos', 'a-escalas-maiores', 'a-menores',
+    'a-vizinhos', 'a-modos', 'a-triades', 'a-tetrades', 'r-valores', 'r-compasso', 'r-metrica'];
+  var SESSION_SIZE = { treino: 12, prova: 15, revisao: 15 };
+  var MASTERY = 0.9;
+  function B() { return C.books; }
+  function theoryDefaults(today) {
+    return {
+      startedAt: today,
+      current: { altura: B().unitsOf('altura')[0].id, ritmo: B().unitsOf('ritmo')[0].id, consulta: B().unitsOf('consulta')[0].id },
+      units: {}, weeks: {}, placement: null, pageFixes: {}
+    };
+  }
+  function isDone(state, id) {
+    var u = state.theory.units[id];
+    return !!(u && (u.status === 'dominada' || u.status === 'dispensada'));
+  }
+  /* Próxima unidade não concluída da trilha, a partir de fromId (exclusive) ou do começo. */
+  function nextUnit(state, track, fromId) {
+    var list = B().unitsOf(track);
+    var start = fromId ? list.map(function (u) { return u.id; }).indexOf(fromId) + 1 : 0;
+    for (var i = start; i < list.length; i++) if (!isDone(state, list[i].id)) return list[i].id;
+    if (track === 'consulta') return list[start % list.length] ? list[start % list.length].id : list[0].id;
+    if (track === 'ritmo') return list[list.length - 1].id;   /* a leitura contínua nunca acaba */
+    return null;                                              /* trilha de altura concluída */
+  }
+  /* Unidades da semana de `date`. Fixa a semana na primeira consulta, se ela já começou. */
+  function weekUnits(state, date, today) {
+    var th = state.theory, m = monday(date), B_ = B();
+    function out(ids) {
+      return { altura: ids.altura ? B_.unitById(ids.altura) : null, ritmo: ids.ritmo ? B_.unitById(ids.ritmo) : null, consulta: ids.consulta ? B_.unitById(ids.consulta) : null };
+    }
+    if (m < monday(th.startedAt)) return out({});
+    if (m > monday(today || todayISO())) return out(th.current);
+    if (!th.weeks[m]) {
+      th.weeks[m] = { altura: th.current.altura, ritmo: th.current.ritmo, consulta: th.current.consulta };
+      th.current.consulta = nextUnit(state, 'consulta', th.current.consulta);
+    }
+    return out(th.weeks[m]);
+  }
+  function startNextUnit(state, track, date) {
+    var m = monday(date), th = state.theory;
+    th.weeks[m] = th.weeks[m] || { altura: th.current.altura, ritmo: th.current.ritmo, consulta: th.current.consulta };
+    th.weeks[m][track] = th.current[track];
+  }
+  function setCurrentUnit(state, track, unitId, date) {
+    state.theory.current[track] = unitId;
+    startNextUnit(state, track, date);
+  }
+  function pickR(arr, rng) { return arr[Math.floor(rng() * arr.length)]; }
+  function questionFrom(unit, skill, rng) {
+    var q = C.drills.makeQuestion(skill || pickR(unit.skills, rng), rng);
+    q.unitId = unit.id;
+    return q;
+  }
+  function skillStats(state, today, days) {
+    var from = addDays(today || todayISO(), -(days || 30)), out = {};
+    state.drills.forEach(function (a) {
+      if (a.date < from) return;
+      Object.keys(a.skills || {}).forEach(function (k) {
+        var o = out[k] = out[k] || { right: 0, total: 0 };
+        o.right += a.skills[k].right; o.total += a.skills[k].total;
+      });
+    });
+    return out;
+  }
+  /* Monta uma sessão: treino (12), prova (15), revisão (15) ou nivelamento (2 por unidade candidata). */
+  function buildSession(state, kind, unitId, today, rng) {
+    rng = rng || Math.random;
+    today = today || todayISO();
+    var B_ = B(), qs = [];
+    if (kind === 'treino' || kind === 'prova') {
+      var unit = B_.unitById(unitId);
+      var order = [];
+      while (order.length < SESSION_SIZE[kind]) order = order.concat(unit.skills);
+      order = order.slice(0, SESSION_SIZE[kind]);
+      qs = order.map(function (sk) { return questionFrom(unit, sk, rng); });
+      for (var i = qs.length - 1; i > 0; i--) { var j = Math.floor(rng() * (i + 1)); var t = qs[i]; qs[i] = qs[j]; qs[j] = t; }
+    } else if (kind === 'revisao') {
+      var wk = weekUnits(state, today, today);
+      var cur = wk.altura || B_.unitById(state.theory.current.ritmo);
+      for (var a = 0; a < 5; a++) qs.push(questionFrom(cur, null, rng));
+      var stats = skillStats(state, today, 30);
+      var pool = [];
+      ['altura', 'ritmo'].forEach(function (track) {
+        var list = B_.unitsOf(track), curIdx = list.map(function (u) { return u.id; }).indexOf(state.theory.current[track]);
+        list.forEach(function (u, idx) {
+          if (u.id === cur.id || !u.skills.length) return;
+          if (!(isDone(state, u.id) || (curIdx >= 0 && idx < curIdx))) return;
+          var wrong = 0, total = 0;
+          u.skills.forEach(function (sk) { if (stats[sk]) { wrong += stats[sk].total - stats[sk].right; total += stats[sk].total; } });
+          pool.push({ unit: u, weight: 1 + 3 * (total ? wrong / total : 0.3) });
+        });
+      });
+      if (!pool.length) pool = [{ unit: cur, weight: 1 }, { unit: wk.ritmo || cur, weight: 1 }];
+      var sum = pool.reduce(function (s, p) { return s + p.weight; }, 0);
+      while (qs.length < SESSION_SIZE.revisao) {
+        var r = rng() * sum, k = 0;
+        while (r > pool[k].weight && k < pool.length - 1) { r -= pool[k].weight; k++; }
+        qs.push(questionFrom(pool[k].unit, null, rng));
+      }
+    } else if (kind === 'nivelamento') {
+      PLACEMENT_UNITS.forEach(function (id) {
+        var u = B_.unitById(id);
+        qs.push(questionFrom(u, u.skills[0], rng));
+        qs.push(questionFrom(u, u.skills[1] || u.skills[0], rng));
+      });
+    } else throw new Error('Tipo de sessão desconhecido: ' + kind);
+    return { kind: kind, unitId: unitId || null, questions: qs };
+  }
+  /* Guarda o resultado. Prova com 90% ou mais domina a unidade; nivelamento só sugere. */
+  function recordAttempt(state, session, answers, ms, today) {
+    today = today || todayISO();
+    var skills = {}, units = {}, right = 0;
+    session.questions.forEach(function (q, i) {
+      var ok = !!answers[i];
+      if (ok) right++;
+      var s = skills[q.skill] = skills[q.skill] || { right: 0, total: 0 };
+      s.total++; if (ok) s.right++;
+      var u = units[q.unitId] = units[q.unitId] || { right: 0, total: 0 };
+      u.total++; if (ok) u.right++;
+    });
+    var total = session.questions.length;
+    var attempt = { id: uid('treino'), date: today, kind: session.kind, unitId: session.unitId, right: right, total: total, ms: Math.round(ms || 0), skills: skills, createdAt: new Date().toISOString() };
+    if (session.kind === 'nivelamento') attempt.units = units;
+    state.drills.push(attempt);
+    var th = state.theory, result = { attempt: attempt, mastered: false, pct: total ? right / total : 0 };
+    if (session.kind === 'prova' && result.pct >= MASTERY) {
+      th.units[session.unitId] = { status: 'dominada', date: today };
+      result.mastered = true;
+      var track = B().unitById(session.unitId).track;
+      if (th.current[track] === session.unitId) th.current[track] = nextUnit(state, track, session.unitId);
+    }
+    if (session.kind === 'nivelamento') {
+      var skip = Object.keys(units).filter(function (id) { return units[id].total >= 2 && units[id].right === units[id].total; });
+      th.placement = { date: today, skip: skip, applied: false };
+      result.placement = th.placement;
+    }
+    return result;
+  }
+  function applyPlacement(state, skipIds, today) {
+    var th = state.theory;
+    skipIds.forEach(function (id) { if (!isDone(state, id)) th.units[id] = { status: 'dispensada', date: today }; });
+    th.current.altura = nextUnit(state, 'altura', null);
+    th.current.ritmo = nextUnit(state, 'ritmo', null);
+    if (th.placement) th.placement.applied = true;
+    var m = monday(today);
+    if (th.weeks[m]) { th.weeks[m].altura = th.current.altura; th.weeks[m].ritmo = th.current.ritmo; }
+  }
+
+  /* ---------- Preparação para IA ---------- */
+  function unitInfo(state, u) {
+    if (!u) return null;
+    return { id: u.id, titulo: u.title, trilha: u.track, referencias: u.refs.map(function (r) { return B().refLabel(r, state.theory.pageFixes); }), tipos: u.skills };
+  }
+  function studentContext(state, today) {
+    today = today || todayISO();
+    var B_ = B(), th = state.theory;
+    var stats = skillStats(state, today, 30), acerto = {};
+    Object.keys(stats).forEach(function (k) { acerto[k] = { acerto: Math.round(100 * stats[k].right / stats[k].total), questoes: stats[k].total, nome: C.drills.SKILLS[k] ? C.drills.SKILLS[k].label : k }; });
+    var weeks = [];
+    for (var i = 3; i >= 0; i--) {
+      var w = weekSummary(state, addDays(monday(today), -7 * i), today);
+      weeks.push({ segunda: w.monday, minutos: w.total, diasComEstudo: w.studiedDays, diasComMeta: w.goalDays, porInstrumento: w.byInstrument, porArea: w.byArea });
+    }
+    var byStatus = function (st) { return Object.keys(th.units).filter(function (id) { return th.units[id].status === st; }).map(function (id) { return { id: id, titulo: B_.unitById(id) ? B_.unitById(id).title : id, data: th.units[id].date }; }); };
+    var notes = Object.keys(state.dayNotes).sort().reverse().map(function (d) { return state.dayNotes[d].next; }).filter(function (x) { return x && x.trim(); });
+    var wk = weekUnits(state, today, today);
+    return {
+      formato: 'compasso-contexto', versao: 1, geradoEm: today,
+      perfil: { objetivo: 'Compor e desenvolver autonomia nos instrumentos', autodidata: true, semCanto: true, estilos: ['instrumental', 'choro', 'jazz', 'blues', 'MPB', 'samba', 'bossa nova'] },
+      instrumentos: ['violao', 'baixo', 'flauta'].concat(versionFor(state, today).keyboard ? ['teclado'] : []),
+      metaDiariaMin: state.settings.goal, sessaoPlanejadaMin: versionFor(state, today).level,
+      teoria: {
+        atual: { altura: unitInfo(state, wk.altura || B_.unitById(th.current.altura)), ritmo: unitInfo(state, wk.ritmo || B_.unitById(th.current.ritmo)) },
+        dominadas: byStatus('dominada'), dispensadas: byStatus('dispensada'), acertoPorTipo: acerto,
+        livros: Object.keys(B_.SOURCES).map(function (k) { var s = B_.SOURCES[k]; return s.author + ', ' + s.title + (s.volume ? ', ' + s.volume : '') + ' (' + s.edition + ')'; })
+      },
+      semanas: weeks,
+      caderno: { ideias: state.ideas.length, emAndamento: state.ideas.filter(function (x) { return x.status !== 'finalizada'; }).slice(0, 5).map(function (x) { return { titulo: ideaTitle(x), etapa: x.status, proximoPasso: x.next || '' }; }) },
+      proximoPasso: notes[0] || '',
+      formatoDaProposta: 'Para propor uma semana, devolva {days: {"0": [blocos], ..., "6": [blocos]}} (0 = segunda). Cada bloco: {title, instrument (violao|baixo|flauta|teclado|geral), area (teoria|percepcao|tecnica|leitura|criacao|repertorio|revisao), slot (rota|casa), minutes (1 a 240), how (como fazer e como avaliar)}.'
+    };
+  }
+  function validateWeekProposal(obj) {
+    var errors = [];
+    if (!obj || typeof obj !== 'object' || !obj.days || typeof obj.days !== 'object') return { ok: false, errors: ['A proposta precisa de um objeto days.'] };
+    Object.keys(obj.days).forEach(function (d) {
+      if (!/^[0-6]$/.test(d)) { errors.push('Dia inválido: ' + d + ' (use 0 a 6, segunda a domingo).'); return; }
+      var list = obj.days[d];
+      if (!Array.isArray(list)) { errors.push(D.DAY_NAMES[d] + ': a lista de blocos está ausente.'); return; }
+      list.forEach(function (b, i) {
+        var where = D.DAY_NAMES[d] + ', bloco ' + (i + 1) + ': ';
+        if (!b || typeof b.title !== 'string' || !b.title.trim()) errors.push(where + 'título ausente.');
+        if (!(b && typeof b.minutes === 'number' && b.minutes >= 1 && b.minutes <= 240 && Math.round(b.minutes) === b.minutes)) errors.push(where + 'minutos ausentes ou inválidos.');
+        if (!(b && D.INSTRUMENTS[b.instrument])) errors.push(where + 'instrumento inválido.');
+        if (!(b && D.AREAS[b.area])) errors.push(where + 'área inválida.');
+        if (!(b && (b.slot === 'rota' || b.slot === 'casa'))) errors.push(where + 'momento deve ser rota ou casa.');
+      });
+    });
+    return { ok: !errors.length, errors: errors };
+  }
+
   /* ---------- Estado inicial ---------- */
   function createState(today) {
     today = today || todayISO();
@@ -116,7 +319,8 @@
       planVersions: [],
       logs: [], ideas: [], dayNotes: {}, weekNotes: {}, themeOverrides: {},
       extras: {}, dismissed: {}, repertoire: clone(D.REPERTOIRE).map(function (r) { r.status = 'a começar'; r.notes = ''; return r; }),
-      checkpoints: [], evidences: {}
+      checkpoints: [], evidences: {},
+      theory: theoryDefaults(today), drills: []
     };
     /* A primeira versão vale para todo o passado: registros antigos podem ser lançados. */
     addVersion(s, '0000-01-01', 90, false, buildDays(false, 90), 'Grade inicial');
@@ -305,7 +509,8 @@
       { key: 'ouvido', label: 'Trecho tirado de ouvido', have: countTag('ouvido'), want: 1 },
       { key: 'gravacao', label: 'Gravação', have: countTag('gravacao'), want: 1 },
       { key: 'revisao', label: 'Revisão da semana escrita', have: (note.evidence || note.hard || note.next) ? 1 : 0, want: 1 },
-      { key: 'ideia', label: 'Ideia autoral no Caderno', have: ideas.length, want: 1 }
+      { key: 'ideia', label: 'Ideia autoral no Caderno', have: ideas.length, want: 1 },
+      { key: 'teoria', label: 'Treinos de teoria', have: (state.drills || []).filter(function (a) { return a.date >= mondayDate && a.date <= sunday && a.kind !== 'nivelamento'; }).length, want: 3 }
     ];
     return {
       monday: mondayDate, sunday: sunday, days: days, logs: logs,
@@ -402,6 +607,11 @@
   }
   /* Completa campos que versões antigas não tinham. */
   function migrate(s) {
+    /* A trilha começa no dia em que a versão nova é aberta, nunca retroativa. */
+    if (!s.theory) s.theory = theoryDefaults(todayISO());
+    var td = theoryDefaults(s.theory.startedAt || todayISO());
+    Object.keys(td).forEach(function (k) { if (s.theory[k] === undefined) s.theory[k] = td[k]; });
+    if (!Array.isArray(s.drills)) s.drills = [];
     var base = createState(s.settings && s.settings.startDate);
     Object.keys(base).forEach(function (k) { if (s[k] === undefined) s[k] = base[k]; });
     Object.keys(base.settings).forEach(function (k) { if (s.settings[k] === undefined) s.settings[k] = base.settings[k]; });
@@ -478,6 +688,9 @@
     extrasFor: extrasFor, pendingFor: pendingFor, reschedule: reschedule, dismiss: dismiss, removeExtra: removeExtra,
     daySummary: daySummary, weekSummary: weekSummary, historyByWeek: historyByWeek, totals: totals,
     addIdea: addIdea, updateIdea: updateIdea, removeIdea: removeIdea, ideaTitle: ideaTitle,
-    exportData: exportData, validateImport: validateImport, migrate: migrate, weeklySummary: weeklySummary
+    exportData: exportData, validateImport: validateImport, migrate: migrate, weeklySummary: weeklySummary,
+    MASTERY: MASTERY, SESSION_SIZE: SESSION_SIZE, isDone: isDone, nextUnit: nextUnit, weekUnits: weekUnits, startNextUnit: startNextUnit,
+    setCurrentUnit: setCurrentUnit, buildSession: buildSession, recordAttempt: recordAttempt, applyPlacement: applyPlacement,
+    skillStats: skillStats, studentContext: studentContext, validateWeekProposal: validateWeekProposal
   };
 })(typeof window !== 'undefined' ? window : globalThis);

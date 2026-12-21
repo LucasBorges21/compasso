@@ -348,6 +348,103 @@ test('Nota na pauta: posição certa nas duas claves', function () {
   eq(D.staffPosText(2), '2ª linha'); eq(D.staffPosText(3), '2º espaço'); eq(D.staffPosText(-2), '1ª linha suplementar inferior');
 });
 
+console.log('\nTrilha');
+function answerAll(session, right) { return session.questions.map(function (_, i) { return typeof right === 'function' ? right(i) : right; }); }
+test('Estado novo começa na primeira unidade de cada trilha', function () {
+  var s = K.createState(TODAY);
+  eq(s.theory.current.altura, 'a-pauta'); eq(s.theory.current.ritmo, 'r-valores'); eq(s.theory.current.consulta, 'c-som');
+  var w = K.weekUnits(s, TODAY, TODAY);
+  eq(w.altura.id, 'a-pauta'); eq(w.ritmo.id, 'r-valores'); eq(w.consulta.id, 'c-som');
+  eq(s.theory.weeks[MON].altura, 'a-pauta');
+});
+test('Semana anterior ao início da trilha não recebe unidade', function () {
+  var s = K.createState(TODAY);
+  var w = K.weekUnits(s, '2026-12-08', TODAY);
+  eq(w.altura, null); eq(s.theory.weeks['2026-12-07'], undefined);
+});
+test('Prova com 14 de 15 domina a unidade e a próxima semana avança', function () {
+  var s = K.createState(TODAY);
+  K.weekUnits(s, TODAY, TODAY);
+  var sess = K.buildSession(s, 'prova', 'a-pauta', TODAY, seeded(1));
+  eq(sess.questions.length, 15);
+  var r = K.recordAttempt(s, sess, answerAll(sess, function (i) { return i !== 0; }), 90000, TODAY);
+  ok(r.mastered, 'não dominou'); eq(s.theory.units['a-pauta'].status, 'dominada');
+  eq(s.theory.current.altura, 'a-semitom');
+  eq(K.weekUnits(s, TODAY, TODAY).altura.id, 'a-pauta', 'a semana atual mudou sozinha');
+  eq(K.weekUnits(s, '2026-12-21', '2026-12-21').altura.id, 'a-semitom');
+  eq(s.drills.length, 1); eq(s.drills[0].right, 14); eq(s.drills[0].total, 15);
+});
+test('Prova com 13 de 15 mantém a unidade', function () {
+  var s = K.createState(TODAY);
+  var sess = K.buildSession(s, 'prova', 'a-pauta', TODAY, seeded(2));
+  var r = K.recordAttempt(s, sess, answerAll(sess, function (i) { return i > 1; }), 60000, TODAY);
+  ok(!r.mastered); eq(s.theory.current.altura, 'a-pauta'); eq(s.theory.units['a-pauta'], undefined);
+});
+test('Prova de unidade que não é a atual não move o ponteiro', function () {
+  var s = K.createState(TODAY);
+  var sess = K.buildSession(s, 'prova', 'a-aumdim', TODAY, seeded(3));
+  K.recordAttempt(s, sess, answerAll(sess, true), 60000, TODAY);
+  eq(s.theory.units['a-aumdim'].status, 'dominada'); eq(s.theory.current.altura, 'a-pauta');
+});
+test('Começar a próxima unidade agora reatribui a semana', function () {
+  var s = K.createState(TODAY);
+  K.weekUnits(s, TODAY, TODAY);
+  var sess = K.buildSession(s, 'prova', 'a-pauta', TODAY, seeded(4));
+  K.recordAttempt(s, sess, answerAll(sess, true), 60000, TODAY);
+  K.startNextUnit(s, 'altura', TODAY);
+  eq(K.weekUnits(s, TODAY, TODAY).altura.id, 'a-semitom');
+});
+test('Nivelamento sugere dispensar só unidades com 2 de 2', function () {
+  var s = K.createState(TODAY);
+  var sess = K.buildSession(s, 'nivelamento', null, TODAY, seeded(5));
+  ok(sess.questions.length >= 20 && sess.questions.length <= 32, sess.questions.length + ' questões');
+  var firstUnit = sess.questions[0].unitId;
+  var wrongUnit = sess.questions.filter(function (q) { return q.unitId !== firstUnit; })[0].unitId;
+  var answers = sess.questions.map(function (q, i) { return !(q.unitId === wrongUnit && sess.questions.indexOf(q) === sess.questions.map(function (x) { return x.unitId; }).indexOf(wrongUnit)); });
+  var r = K.recordAttempt(s, sess, answers, 300000, TODAY);
+  ok(r.placement.skip.indexOf(firstUnit) >= 0, 'deveria dispensar ' + firstUnit);
+  ok(r.placement.skip.indexOf(wrongUnit) < 0, 'não deveria dispensar ' + wrongUnit);
+  eq(s.theory.current.altura, 'a-pauta', 'aplicou sem confirmação');
+  K.applyPlacement(s, ['a-pauta', 'a-semitom', 'r-valores'], TODAY);
+  eq(s.theory.current.altura, 'a-intervalos'); eq(s.theory.current.ritmo, 'r-compasso');
+  eq(s.theory.units['a-pauta'].status, 'dispensada');
+  eq(K.weekUnits(s, TODAY, TODAY).altura.id, 'a-intervalos', 'a semana atual não acompanhou o nivelamento');
+});
+test('Revisão traz 5 questões da unidade atual e o resto de unidades anteriores', function () {
+  var s = K.createState(TODAY);
+  K.applyPlacement(s, ['a-pauta', 'a-semitom', 'a-intervalos'], TODAY);
+  var sess = K.buildSession(s, 'revisao', null, TODAY, seeded(6));
+  eq(sess.questions.length, 15);
+  ok(sess.questions.filter(function (q) { return q.unitId === 'a-aumdim'; }).length >= 5, 'poucas da unidade atual');
+  ok(sess.questions.some(function (q) { return ['a-pauta', 'a-semitom', 'a-intervalos'].indexOf(q.unitId) >= 0; }), 'sem revisão de unidades anteriores');
+});
+test('Estado antigo ganha a trilha na migração', function () {
+  var s = K.createState(TODAY); delete s.theory; delete s.drills;
+  var m = K.migrate(JSON.parse(JSON.stringify(s)));
+  eq(m.theory.current.altura, 'a-pauta'); ok(Array.isArray(m.drills));
+});
+test('Contexto para IA e validação de proposta de semana', function () {
+  var s = K.createState(TODAY);
+  var sess = K.buildSession(s, 'treino', 'a-pauta', TODAY, seeded(8));
+  K.recordAttempt(s, sess, answerAll(sess, function (i) { return i % 2 === 0; }), 60000, TODAY);
+  var ctx = K.studentContext(s, TODAY);
+  eq(ctx.teoria.atual.altura.id, 'a-pauta');
+  ok(ctx.teoria.atual.altura.referencias[0].indexOf('Med') === 0);
+  ok(ctx.teoria.acertoPorTipo['nota-sol'] || ctx.teoria.acertoPorTipo['nota-fa']);
+  ok(ctx.instrumentos.indexOf('violao') >= 0);
+  var bad = K.validateWeekProposal({ days: { 0: [{ title: 'Escalas', instrument: 'violao', area: 'tecnica', slot: 'casa' }] } });
+  ok(!bad.ok); ok(/minutos/.test(bad.errors[0]), bad.errors[0]);
+  var good = K.validateWeekProposal({ days: { 0: [{ title: 'Escalas', instrument: 'violao', area: 'tecnica', slot: 'casa', minutes: 15, how: '...' }] } });
+  ok(good.ok, good.errors.join(' '));
+});
+test('Resumo da semana conta os treinos de teoria', function () {
+  var s = K.createState(TODAY);
+  var sess = K.buildSession(s, 'treino', 'a-pauta', TODAY, seeded(9));
+  K.recordAttempt(s, sess, answerAll(sess, true), 60000, TODAY);
+  var ref = K.weekSummary(s, MON, TODAY).refs.filter(function (r) { return r.key === 'teoria'; })[0];
+  eq(ref.have, 1); eq(ref.want, 3);
+});
+
 console.log('\nPasso a passo dos exercícios');
 test('Todo bloco das duas grades tem passo a passo', function () {
   [C.data.BASE, C.data.KEYS_ON].forEach(function (grid) {
