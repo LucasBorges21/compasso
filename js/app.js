@@ -227,6 +227,7 @@
   window.addEventListener('hashchange', function () {
     ui.completing = null; ui.editingLog = null; ui.summary = null; ui.importPreview = null; ui.confirm = null; ui.fixRef = null; ui.context = null;
     if (route().name !== 'treino') ui.session = null;   /* sair do treino descarta a sessão em andamento */
+    demoStop(); ui.demo = null;
     render(); window.scrollTo(0, 0);
   });
 
@@ -538,12 +539,135 @@
     return h;
   }
 
+  /* =========================================================
+     DEMONSTRAÇÕES ANIMADAS
+     ========================================================= */
+  var DMO = C.demos, demoTimer = null, audio = null;
+  var REDUCED = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function demoHtml(b, guideKey, date) {
+    if (!DMO.BUILDERS[guideKey]) return '';
+    var d = ui.demo;
+    if (!d || d.blockId !== b.id || d.date !== date) {
+      return '<button class="btn demo-open" data-act="demo-open" data-id="' + esc(b.id) + '" data-date="' + date + '" data-guide="' + esc(guideKey) + '">' +
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>Ver demonstração</button>';
+    }
+    var f = d.demo.frames[d.i];
+    return '<div class="demo" id="demo-box"><div class="demo-head"><strong>' + esc(d.demo.title) + '</strong>' +
+      '<button class="link small" data-act="demo-close">Fechar</button></div>' +
+      '<div class="demo-stage" id="demo-stage">' + DMO.draw(d.demo, d.i) + '</div>' +
+      '<p class="demo-cap" id="demo-cap" aria-live="polite">' + esc(f.caption) + '</p>' +
+      '<div class="demo-ctl">' +
+      '<button class="btn small" data-act="demo-prev" aria-label="Passo anterior">‹</button>' +
+      '<button class="btn primary small demo-play" data-act="demo-toggle" id="demo-toggle">' + (d.playing ? 'Pausar' : 'Tocar') + '</button>' +
+      '<button class="btn small" data-act="demo-next" aria-label="Próximo passo">›</button>' +
+      '<span class="muted small" id="demo-pos">' + (d.i + 1) + ' de ' + d.demo.frames.length + '</span>' +
+      '<span class="demo-tempo"><button class="btn small" data-act="demo-slower" aria-label="Mais devagar">−</button><span id="demo-bpm">' + d.bpm + ' BPM</span>' +
+      '<button class="btn small" data-act="demo-faster" aria-label="Mais rápido">+</button></span>' +
+      '<button class="btn small ghost" data-act="demo-sound" aria-pressed="' + d.sound + '" id="demo-sound">' + (d.sound ? 'Som ligado' : 'Som desligado') + '</button>' +
+      '</div></div>';
+  }
+  function audioCtx() {
+    if (!audio) {
+      var Ctor = window.AudioContext || window.webkitAudioContext;
+      if (!Ctor) return null;
+      try { audio = new Ctor(); } catch (e) { return null; }
+    }
+    if (audio.state === 'suspended') audio.resume();
+    return audio;
+  }
+  /* Sintetizador simples: corda dedilhada, piano, flauta e clique de metrônomo. */
+  function playSound(sn) {
+    var a = audioCtx();
+    if (!a) return;
+    var t = a.currentTime + (sn.delay || 0), vol = (sn.vol == null ? 0.7 : sn.vol) * 0.22, dur = sn.dur || 0.6;
+    var freq = 440 * Math.pow(2, (sn.midi - 69) / 12);
+    var gn = a.createGain(), o = a.createOscillator();
+    o.connect(gn); gn.connect(a.destination);
+    if (sn.kind === 'click') {
+      o.type = 'square'; o.frequency.value = vol > 0.08 ? 1500 : 1000;
+      gn.gain.setValueAtTime(vol * 0.6, t); gn.gain.exponentialRampToValueAtTime(0.0001, t + 0.04);
+      o.start(t); o.stop(t + 0.05); return;
+    }
+    if (sn.kind === 'flute') {
+      o.type = 'sine'; o.frequency.value = freq;
+      var lfo = a.createOscillator(), lg = a.createGain();
+      lfo.frequency.value = 5; lg.gain.value = freq * 0.006; lfo.connect(lg); lg.connect(o.frequency); lfo.start(t); lfo.stop(t + dur + 0.2);
+      gn.gain.setValueAtTime(0.0001, t); gn.gain.linearRampToValueAtTime(vol, t + 0.09);
+      gn.gain.setValueAtTime(vol, t + dur); gn.gain.linearRampToValueAtTime(0.0001, t + dur + 0.15);
+      o.start(t); o.stop(t + dur + 0.2); return;
+    }
+    o.type = sn.kind === 'piano' ? 'sine' : 'triangle'; o.frequency.value = freq;
+    var o2 = a.createOscillator(), g2 = a.createGain();
+    o2.type = sn.kind === 'piano' ? 'triangle' : 'sawtooth'; o2.frequency.value = freq * (sn.kind === 'piano' ? 2 : 1);
+    g2.gain.value = sn.kind === 'piano' ? 0.18 : 0.08; o2.connect(g2); g2.connect(gn);
+    gn.gain.setValueAtTime(0.0001, t); gn.gain.exponentialRampToValueAtTime(vol, t + 0.006);
+    gn.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.start(t); o.stop(t + dur + 0.05); o2.start(t); o2.stop(t + dur + 0.05);
+  }
+  function demoSoundNow() {
+    var d = ui.demo;
+    if (!d || !d.sound) return;
+    (d.demo.frames[d.i].sound || []).forEach(playSound);
+  }
+  function demoUpdate() {
+    var d = ui.demo, st = document.getElementById('demo-stage');
+    if (!d || !st) { demoStop(); return false; }
+    st.innerHTML = DMO.draw(d.demo, d.i);
+    document.getElementById('demo-cap').textContent = d.demo.frames[d.i].caption;
+    document.getElementById('demo-pos').textContent = (d.i + 1) + ' de ' + d.demo.frames.length;
+    document.getElementById('demo-bpm').textContent = d.bpm + ' BPM';
+    document.getElementById('demo-toggle').textContent = d.playing ? 'Pausar' : 'Tocar';
+    var sb = document.getElementById('demo-sound');
+    sb.textContent = d.sound ? 'Som ligado' : 'Som desligado'; sb.setAttribute('aria-pressed', String(d.sound));
+    return true;
+  }
+  function demoStop() { clearTimeout(demoTimer); demoTimer = null; }
+  function demoSchedule() {
+    demoStop();
+    var d = ui.demo;
+    if (!d || !d.playing) return;
+    var f = d.demo.frames[d.i];
+    demoTimer = setTimeout(function () {
+      if (!ui.demo) return;
+      ui.demo.i = (ui.demo.i + 1) % ui.demo.demo.frames.length;
+      if (!demoUpdate()) return;
+      demoSoundNow();
+      demoSchedule();
+    }, f.beats * 60000 / d.bpm);
+  }
+  function demoAction(act, el) {
+    var d = ui.demo;
+    if (act === 'demo-open') {
+      var date = el.getAttribute('data-date'), th = K.themeFor(state, date);
+      var demo = DMO.forGuide(el.getAttribute('data-guide'), th ? th.key : 'C');
+      ui.demo = { blockId: el.getAttribute('data-id'), date: date, demo: demo, i: 0, playing: !REDUCED, bpm: demo.bpm, sound: true };
+      render();
+      var box = document.getElementById('demo-box');
+      if (box) box.scrollIntoView({ block: 'nearest', behavior: REDUCED ? 'auto' : 'smooth' });
+      demoSoundNow(); demoSchedule();
+      return;
+    }
+    if (!d) return;
+    if (act === 'demo-close') { demoStop(); ui.demo = null; render(); return; }
+    if (act === 'demo-toggle') { d.playing = !d.playing; if (d.playing) { demoSoundNow(); demoSchedule(); } else demoStop(); demoUpdate(); return; }
+    if (act === 'demo-prev' || act === 'demo-next') {
+      var n = d.demo.frames.length;
+      d.i = (d.i + (act === 'demo-next' ? 1 : n - 1)) % n;
+      demoUpdate(); demoSoundNow(); if (d.playing) demoSchedule(); return;
+    }
+    if (act === 'demo-slower' || act === 'demo-faster') {
+      d.bpm = Math.max(30, Math.min(200, d.bpm + (act === 'demo-faster' ? 4 : -4)));
+      demoUpdate(); return;
+    }
+    if (act === 'demo-sound') { d.sound = !d.sound; demoUpdate(); }
+  }
+
   /* Passo a passo do exercício, com os minutos ajustados à duração do bloco. */
   function guideHtml(b, date) {
     if (b.theory) return theoryGuideHtml(b, date);
     var gd = GD.guideFor(b, K.themeFor(state, date));
     if (!gd) return '<p class="how">' + esc(b.how || 'Sem instruções.') + '</p>';
-    return '<div class="guide"><p class="goal">' + esc(gd.goal) + '</p>' +
+    return '<div class="guide"><p class="goal">' + esc(gd.goal) + '</p>' + demoHtml(b, gd.key, date) +
       '<ol class="steps">' + gd.steps.map(function (st) {
         return '<li><span class="st-min">' + st.minutes + ' min</span><span>' + esc(st.text) + '</span></li>';
       }).join('') + '</ol>' +
@@ -1141,6 +1265,9 @@
         case 'dismiss': K.dismiss(state, date, id); commit('Dispensado.'); break;
         case 'remove-extra': K.removeExtra(state, date, id); commit('Tirado de hoje.'); break;
         case 'cancel-confirm': ui.confirm = null; render(); break;
+        case 'demo-open': case 'demo-close': case 'demo-toggle': case 'demo-prev': case 'demo-next':
+        case 'demo-slower': case 'demo-faster': case 'demo-sound':
+          demoAction(act, el); break;
         case 'choose': {
           var se = ui.session;
           if (!se || se.chosen !== null) break;

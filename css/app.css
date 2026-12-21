@@ -749,3 +749,90 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); backgro
   :root[data-theme="dark"] .nav a[aria-current="page"] { background: rgba(255, 255, 255, 0.1); color: var(--on-band); }
 }
 .staff-svg.wide { max-width: 420px; }
+
+/* ---------- Demonstrações animadas ---------- */
+.demo-open { margin: 4px 0 10px; gap: 8px; }
+.demo-open svg { width: 16px; height: 16px; fill: currentColor; }
+.demo { margin: 6px 0 12px; background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r-lg); padding: 12px; }
+.demo-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 6px; }
+.demo-stage { display: grid; place-items: center; min-height: 150px; }
+.demo-svg { width: 100%; max-width: 520px; height: auto; display: block; }
+.demo-cap { min-height: 3em; margin: 8px 2px; font-size: 0.98rem; }
+.demo-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.demo-ctl .demo-play { min-width: 92px; }
+.demo-tempo { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; }
+.demo-tempo span { min-width: 4.6em; text-align: center; font-weight: 700; font-size: 0.9rem; }
+
+/* braço */
+.fb-wood { fill: var(--surface-2); }
+.fb-fret { stroke: var(--staff); stroke-width: 1.6; }
+.fb-nut { stroke: var(--ink); stroke-width: 5; }
+.fb-string { stroke: var(--muted); }
+.fb-mark { fill: var(--staff); }
+.fb-num { fill: var(--muted); font-size: 10px; text-anchor: middle; font-family: var(--font); }
+.fb-open { fill: var(--muted); font-size: 11px; font-family: var(--font); font-weight: 700; }
+.fb-dot circle { fill: var(--band); stroke: var(--brass); stroke-width: 2.5; }
+.fb-dot text { fill: #fff; font-size: 10.5px; font-weight: 700; text-anchor: middle; font-family: var(--font); }
+.fb-dot.ghost circle { fill: var(--accent-soft); stroke: var(--staff); stroke-width: 1; }
+.fb-dot.ghost text { fill: var(--muted); }
+
+/* teclado */
+.kb-white { fill: #fff; stroke: #9aa5a4; stroke-width: 1; }
+.kb-black { fill: #1c2626; }
+.kb-white.on, .kb-black.on { fill: var(--band); }
+.kb-white.ghost, .kb-black.ghost { fill: #cfe6e2; }
+.kb-white.on.left, .kb-black.on.left { fill: var(--brass); }
+.kb-label { fill: #fff; font-size: 11px; font-weight: 700; text-anchor: middle; font-family: var(--font); }
+.kb-white.ghost + .kb-label { fill: #3a4a49; }
+.kb-c { fill: #8a9695; font-size: 8px; text-anchor: middle; font-family: var(--font); }
+
+/* flauta */
+.fl-body { fill: #d9dee0; stroke: #a9b2b4; }
+.fl-key { fill: #fff; stroke: #6f7b7c; stroke-width: 2; }
+.fl-key.on { fill: var(--band); stroke: var(--brass); stroke-width: 3; }
+.fl-lab, .fl-hand { fill: var(--muted); font-size: 10px; text-anchor: middle; font-family: var(--font); }
+.fl-note { fill: var(--ink); font-size: 15px; font-weight: 700; text-anchor: middle; font-family: var(--font); }
+
+/* embocadura */
+.emb-face { fill: #e8c9ad; stroke: #b08a6c; stroke-width: 1.2; }
+.emb-lip { fill: #c97b76; }
+.emb-tube { fill: #d9dee0; stroke: #9aa5a8; }
+.emb-hole { fill: #2b3434; }
+.emb-cover { fill: #c97b76; }
+.emb-air { fill: none; stroke: var(--accent); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 5 6; }
+.emb-air.flow { animation: emb-flow 0.7s linear infinite; }
+@keyframes emb-flow { to { stroke-dashoffset: -22; } }
+.emb-lab { fill: var(--muted); font-size: 11px; font-family: var(--font); }
+
+/* ritmo */
+.rh-beat { stroke: var(--rule); stroke-width: 1; }
+.rh-beat.bar { stroke: var(--ink); stroke-width: 1.6; }
+.rh-num { fill: var(--muted); font-size: 9px; text-anchor: middle; font-family: var(--font); }
+.rh-head { fill: var(--accent-soft); }
+.rh-lab { fill: var(--ink); font-size: 10.5px; font-weight: 700; font-family: var(--font); }
+.rh-hit { fill: var(--band); }
+.rh-hit.acc { fill: var(--brass); }
+.rh-hit.now { stroke: var(--brass); stroke-width: 3; }
+.rh-off { fill: var(--staff); }
+
+/* respiração e pauta */
+.br-track { fill: none; stroke: var(--rule); stroke-width: 12; }
+.br-fill { fill: none; stroke: var(--band); stroke-width: 12; stroke-linecap: round; }
+.breath.pausa .br-fill { stroke: var(--brass); }
+.br-count { fill: var(--ink); font-size: 30px; font-weight: 800; text-anchor: middle; font-family: var(--display); }
+.br-phase { fill: var(--muted); font-size: 12px; text-anchor: middle; font-family: var(--font); }
+.st-line { stroke: var(--ink); stroke-width: 1.3; }
+.st-head { fill: var(--ink); }
+.st-name { fill: var(--band); font-size: 22px; font-weight: 800; font-family: var(--display); }
+.staffcard .clef { fill: var(--ink); font-family: 'Noto Music', 'Bravura Text', 'Segoe UI Symbol', 'Apple Symbols', serif; }
+:root[data-theme="dark"] .st-name { fill: var(--brass); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .st-name { fill: var(--brass); } }
+@media (prefers-reduced-motion: reduce) { .emb-air.flow { animation: none; } }
+/* textos dos desenhos legíveis no celular */
+.fb-num { font-size: 11px; }
+.rh-lab { font-size: 12.5px; }
+.rh-num { font-size: 11px; }
+.fl-lab, .fl-hand { font-size: 12.5px; }
+.fl-note { font-size: 20px; }
+.emb-lab { font-size: 13px; }
+.kb-label { font-size: 12px; }

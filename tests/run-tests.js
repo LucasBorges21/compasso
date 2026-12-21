@@ -5,6 +5,7 @@ require('../js/data.js');
 require('../js/guides.js');
 require('../js/books.js');
 require('../js/drills.js');
+require('../js/demos.js');
 require('../js/core.js');
 require('../js/store.js');
 var C = globalThis.Compasso, K = C.core, T = C.theory, GD = C.guides, S = C.store;
@@ -530,6 +531,69 @@ test('Resumo da semana conta os treinos de teoria', function () {
   K.recordAttempt(s, sess, answerAll(sess, true), 60000, TODAY);
   var ref = K.weekSummary(s, MON, TODAY).refs.filter(function (r) { return r.key === 'teoria'; })[0];
   eq(ref.have, 1); eq(ref.want, 3);
+});
+
+console.log('\nDemonstrações');
+var DM = C.demos;
+function pcset(arr) { return arr.map(function (x) { return ((x % 12) + 12) % 12; }).filter(function (v, i, a) { return a.indexOf(v) === i; }).sort(function (a, b) { return a - b; }).join(','); }
+test('Formas de acorde no violão têm exatamente as notas do acorde', function () {
+  ['C', 'D', 'E', 'F', 'G', 'A', 'B', 'Bb', 'Eb', 'Ab', 'F#', 'Db'].forEach(function (r) {
+    ['7M', 'm7', '7', 'm7(b5)'].forEach(function (q) {
+      [6, 5].forEach(function (st) {
+        var sh = DM.chordShape(T.chordSymbol(T.note(r), q), st, 5);
+        eq(pcset(sh.map(function (d) { return d.midi; })), pcset(T.chordNotes(r, q).map(T.pc)), r + q + ' corda ' + st);
+        sh.forEach(function (d) { ok(d.fret >= 0 && d.fret <= 17, 'casa fora do braço'); });
+        eq(sh.filter(function (d) { return d.label === '1'; })[0].string, st, 'fundamental na corda certa');
+      });
+    });
+  });
+});
+test('Posição de escala: uma oitava, notas da escala, subindo', function () {
+  ['C', 'G', 'D', 'A', 'E', 'F', 'Bb', 'Eb'].forEach(function (k) {
+    [6, 5].forEach(function (st) {
+      var ns = DM.scalePosition(k, st, 5);
+      eq(ns.length, 8, k + ' corda ' + st);
+      eq(pcset(ns.map(function (n) { return n.midi; })), pcset(T.majorScale(k).map(T.pc)));
+      eq(ns[7].midi - ns[0].midi, 12);
+      for (var i = 1; i < ns.length; i++) ok(ns[i].midi > ns[i - 1].midi);
+    });
+  });
+});
+test('Tríades nas cordas agudas e notas do acorde no baixo', function () {
+  ['C', 'F', 'G', 'D', 'Bb'].forEach(function (k) {
+    [0, 1, 2].forEach(function (inv) {
+      var t = DM.triadTop(k, '', inv, 5);
+      eq(pcset(t.map(function (d) { return d.midi; })), pcset(T.chordNotes(k, '').map(T.pc)), k + ' inversão ' + inv);
+      eq(t[0].label, ['1', '3', '5'][inv]);
+    });
+  });
+  ['Dm7', 'G7', 'C7M', 'Bm7(b5)', 'Ebm7', 'Ab7M'].forEach(function (sym) {
+    var b = DM.bassChordTones(sym), want = T.chordNotes(sym.replace(/(7M|m7\(b5\)|m7|7)$/, ''), sym.match(/(7M|m7\(b5\)|m7|7)$/)[1]).map(T.pc);
+    eq(b.map(function (d) { return ((d.midi % 12) + 12) % 12; }).join(','), [want[0], want[1], want[2]].join(','), sym);
+  });
+});
+test('Todas as demonstrações desenham, em várias tonalidades', function () {
+  Object.keys(DM.BUILDERS).forEach(function (gk) {
+    ['C', 'G', 'D', 'F', 'Bb', 'Eb', 'A', 'E'].forEach(function (k) {
+      var d = DM.forGuide(gk, k);
+      ok(d.frames.length > 0 && d.title, gk);
+      d.frames.forEach(function (f, i) {
+        var svg = DM.draw(d, i);
+        ok(/^<svg/.test(svg), gk + ' quadro ' + i + ' sem desenho');
+        ok(!/NaN|undefined/.test(svg + f.caption), gk + ' ' + k + ' quadro ' + i);
+        ok(f.caption && f.beats > 0, gk + ' quadro sem legenda');
+        (f.sound || []).forEach(function (sn) { ok(sn.midi > 20 && sn.midi < 110, gk + ' som fora da faixa'); });
+      });
+    });
+  });
+});
+test('Dedilhado da flauta: Si, Lá e Sol', function () {
+  eq(DM.FLUTE.Si.keys.join(' '), 'th L1 R4'); eq(DM.FLUTE['Lá'].keys.join(' '), 'th L1 L2 R4'); eq(DM.FLUTE.Sol.keys.join(' '), 'th L1 L2 L3 R4');
+});
+test('Exercícios de instrumento importantes têm demonstração', function () {
+  ['digitacao', 'escala-braco', 'triades-tetrades', 'progressoes', 'ii-v-i', 'arpejos', 'inversoes', 'samba-bossa', 'ritmo-metronomo',
+   'baixo-alternancia', 'baixo-tonicas', 'linha-baixo', 'baixo-ritmo', 'flauta-emissao', 'flauta-notas-longas', 'flauta-digitacao',
+   'teclado-cinco-dedos', 'teclado-triades', 'teclado-iivi', 'teclado-baixo-acordes', 'leitura'].forEach(function (k) { ok(DM.BUILDERS[k], 'sem demonstração: ' + k); });
 });
 
 console.log('\nPasso a passo dos exercícios');
