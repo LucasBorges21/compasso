@@ -9,7 +9,14 @@ window.COMPASSO_FIREBASE = {
   hosts: ['localhost', '127.0.0.1', 'lucasborges21.github.io'],
 
   /* Cole aqui o objeto firebaseConfig do console do Firebase. */
-  config: null
+  config: {
+    apiKey: 'AIzaSyCADlQy9Akb6RdnSdjdHgbhtLxx12zvzMk',
+    authDomain: 'compasso-b31bc.firebaseapp.com',
+    projectId: 'compasso-b31bc',
+    storageBucket: 'compasso-b31bc.firebasestorage.app',
+    messagingSenderId: '103216232885',
+    appId: '1:103216232885:web:9d2dbfa0f8a99d2f5601fc'
+  }
   /* Exemplo:
   config: {
     apiKey: 'AIza...',
