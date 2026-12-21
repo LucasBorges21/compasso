@@ -515,6 +515,41 @@ test('Junção em três vias preserva registros dos dois aparelhos na mesma sema
   eq(K.daySummary(merged, TODAY, TODAY).studied, 25 + 10 + 20);
 });
 
+test('Trilha e treinos vão para o banco e voltam iguais', function () {
+  var s = sample();
+  K.weekUnits(s, TODAY, TODAY);
+  var sess = K.buildSession(s, 'prova', 'a-pauta', TODAY, seeded(11));
+  K.recordAttempt(s, sess, sess.questions.map(function () { return true; }), 50000, TODAY);
+  s.theory.pageFixes['med:XI'] = '70–73';
+  var docs = S.toDocs(s);
+  ok(docs.meta.theory && docs.meta.theory.units['a-pauta'], 'trilha fora do meta');
+  eq(Object.keys(docs['w_' + MON].drills).length, 1);
+  var back = S.fromDocs(JSON.parse(JSON.stringify(docs)), TODAY);
+  eq(S.canon(back.theory), S.canon(s.theory)); eq(S.canon(back.drills), S.canon(s.drills));
+});
+test('Treinos e trilha de dois aparelhos são juntados', function () {
+  var base = S.toDocs(sample());
+  var a = S.fromDocs(JSON.parse(JSON.stringify(base)), TODAY), b = S.fromDocs(JSON.parse(JSON.stringify(base)), TODAY);
+  var sa = K.buildSession(a, 'prova', 'a-pauta', TODAY, seeded(12));
+  K.recordAttempt(a, sa, sa.questions.map(function () { return true; }), 1, TODAY);
+  var sb = K.buildSession(b, 'treino', 'a-pauta', TODAY, seeded(13));
+  K.recordAttempt(b, sb, sb.questions.map(function () { return false; }), 1, TODAY);
+  b.theory.pageFixes['med:II'] = '12–15';
+  var m = S.fromDocs(S.merge3(S.toDocs(a), base, S.toDocs(b)), TODAY);
+  eq(m.drills.length, 2, 'treinos');
+  eq(m.theory.units['a-pauta'].status, 'dominada', 'domínio do aparelho A');
+  eq(m.theory.pageFixes['med:II'], '12–15', 'correção de página do aparelho B');
+  eq(m.theory.current.altura, 'a-semitom');
+});
+
+test('Dados de antes da trilha: ela começa hoje, não na data do primeiro uso', function () {
+  var docs = S.toDocs(sample());
+  delete docs.meta.theory;
+  var s = S.fromDocs(JSON.parse(JSON.stringify(docs)), TODAY);
+  eq(s.theory.startedAt, K.todayISO());
+  ok(s.theory.startedAt !== s.settings.startDate || s.settings.startDate === K.todayISO());
+});
+
 /* Banco simulado com a mesma interface do db do claude.ai */
 function FakeDb() {
   var docs = {}, listeners = [];

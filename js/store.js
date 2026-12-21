@@ -29,14 +29,16 @@
     var docs = {};
     docs.meta = plain({
       kind: 'meta', schema: state.schema, createdAt: state.createdAt, settings: state.settings,
-      themeOverrides: state.themeOverrides, repertoire: state.repertoire, checkpoints: state.checkpoints, evidences: state.evidences
+      themeOverrides: state.themeOverrides, repertoire: state.repertoire, checkpoints: state.checkpoints, evidences: state.evidences,
+      theory: state.theory
     });
     state.planVersions.forEach(function (v) { docs['plan_' + v.id] = plain(Object.assign({ kind: 'plan' }, v)); });
     state.ideas.forEach(function (x) { docs['idea_' + x.id] = plain(Object.assign({ kind: 'idea' }, x)); });
     function week(date) {
       var m = K.monday(date), id = 'w_' + m;
-      return docs[id] || (docs[id] = { kind: 'week', monday: m, logs: {}, dayNotes: {}, weekNote: null, extras: {}, dismissed: {} });
+      return docs[id] || (docs[id] = { kind: 'week', monday: m, logs: {}, dayNotes: {}, weekNote: null, extras: {}, dismissed: {}, drills: {} });
     }
+    (state.drills || []).forEach(function (a) { week(a.date).drills[a.id] = plain(a); });
     state.logs.forEach(function (l) { week(l.date).logs[l.id] = plain(l); });
     Object.keys(state.dayNotes).forEach(function (d) { if (hasText(state.dayNotes[d])) week(d).dayNotes[d] = plain(state.dayNotes[d]); });
     Object.keys(state.weekNotes).forEach(function (m) { if (hasText(state.weekNotes[m])) week(m).weekNote = plain(state.weekNotes[m]); });
@@ -49,9 +51,10 @@
     var meta = docs.meta;
     var s = K.createState(meta && meta.settings ? meta.settings.startDate : today);
     if (meta) {
-      ['schema', 'createdAt', 'settings', 'themeOverrides', 'repertoire', 'checkpoints', 'evidences'].forEach(function (k) {
+      ['schema', 'createdAt', 'settings', 'themeOverrides', 'repertoire', 'checkpoints', 'evidences', 'theory'].forEach(function (k) {
         if (meta[k] !== undefined) s[k] = plain(meta[k]);
       });
+      if (!meta.theory) delete s.theory;   /* dados de antes da trilha: ela começa hoje, sem semanas retroativas */
     }
     var plans = [], ideas = [];
     Object.keys(docs).forEach(function (id) {
@@ -65,11 +68,13 @@
         if (d.weekNote) s.weekNotes[d.monday] = plain(d.weekNote);
         Object.keys(d.extras || {}).forEach(function (k) { s.extras[k] = plain(d.extras[k]); });
         Object.keys(d.dismissed || {}).forEach(function (k) { s.dismissed[k] = plain(d.dismissed[k]); });
+        Object.keys(d.drills || {}).forEach(function (k) { s.drills.push(plain(d.drills[k])); });
       }
     });
     if (plans.length) s.planVersions = plans.sort(function (a, b) { return a.from < b.from ? -1 : a.from > b.from ? 1 : 0; });
     s.ideas = ideas.sort(function (a, b) { return a.createdAt < b.createdAt ? 1 : -1; });
     s.logs.sort(function (a, b) { return a.createdAt < b.createdAt ? -1 : 1; });
+    s.drills.sort(function (a, b) { return a.createdAt < b.createdAt ? -1 : 1; });
     return K.migrate(s);
   }
 
@@ -87,6 +92,7 @@
       if (lc === bc) v = r;                 /* não mexi aqui: vale o banco */
       else if (rc === bc) v = l;            /* só eu mexi */
       else if (l && r && l.kind === 'week' && r.kind === 'week') v = mergeWeek(l, b || {}, r);
+      else if (l && r && l.kind === 'meta' && r.kind === 'meta') v = mergeMeta(l, b || {}, r);
       else v = l;                            /* os dois mexeram: vale este aparelho */
       if (v !== undefined && v !== null) out[id] = v;
     });
@@ -109,8 +115,29 @@
       dayNotes: mergeMap(l.dayNotes, b.dayNotes, r.dayNotes),
       weekNote: canon(l.weekNote) === canon(b.weekNote) ? r.weekNote : l.weekNote,
       extras: mergeMap(l.extras, b.extras, r.extras),
-      dismissed: mergeMap(l.dismissed, b.dismissed, r.dismissed)
+      dismissed: mergeMap(l.dismissed, b.dismissed, r.dismissed),
+      drills: mergeMap(l.drills, b.drills, r.drills)
     };
+  }
+  function pick3(l, b, r) { return canon(l) === canon(b) ? r : l; }
+  /* Meta: campo a campo; na trilha, unidade a unidade, semana a semana e página a página. */
+  function mergeMeta(l, b, r) {
+    var out = {}, keys = {};
+    [l, b, r].forEach(function (m) { Object.keys(m).forEach(function (k) { keys[k] = 1; }); });
+    Object.keys(keys).forEach(function (k) { if (k !== 'theory') { var v = pick3(l[k], b[k], r[k]); if (v !== undefined) out[k] = v; } });
+    var lt = l.theory || {}, bt = b.theory || {}, rt = r.theory || {};
+    if (l.theory || r.theory) {
+      var units = mergeMap(lt.units, bt.units, rt.units);
+      out.theory = {
+        startedAt: pick3(lt.startedAt, bt.startedAt, rt.startedAt),
+        units: units,
+        weeks: mergeMap(lt.weeks, bt.weeks, rt.weeks),
+        pageFixes: mergeMap(lt.pageFixes, bt.pageFixes, rt.pageFixes),
+        placement: pick3(lt.placement, bt.placement, rt.placement),
+        current: mergeMap(lt.current, bt.current, rt.current)
+      };
+    }
+    return out;
   }
 
   /* ---------- Motor de sincronização ----------
