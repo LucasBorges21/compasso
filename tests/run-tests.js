@@ -1,0 +1,443 @@
+/* Testes de aceitação do README e do motor de teoria. Rodar com: node tests/run-tests.js */
+'use strict';
+require('../js/theory.js');
+require('../js/data.js');
+require('../js/guides.js');
+require('../js/core.js');
+require('../js/store.js');
+var C = globalThis.Compasso, K = C.core, T = C.theory, GD = C.guides, S = C.store;
+
+var passed = 0, failed = 0;
+function test(name, fn) {
+  try { fn(); passed++; console.log('  ok  ' + name); }
+  catch (e) { failed++; console.log('  FALHOU  ' + name + '\n        ' + e.message); }
+}
+function eq(a, b, msg) { if (a !== b) throw new Error((msg || '') + ' esperado ' + JSON.stringify(b) + ', obtido ' + JSON.stringify(a)); }
+function ok(v, msg) { if (!v) throw new Error(msg || 'condição falsa'); }
+
+var TODAY = '2026-12-16'; /* quarta-feira */
+var MON = '2026-12-14';
+
+function blockOn(state, date, slot) { return K.planFor(state, date).filter(function (b) { return b.slot === slot; })[0]; }
+
+console.log('\nCenários de aceitação');
+
+test('Primeira abertura mostra plano utilizável e zero minutos', function () {
+  var s = K.createState(TODAY);
+  var d = K.daySummary(s, TODAY, TODAY);
+  ok(d.plan.length > 0, 'plano vazio');
+  eq(d.studied, 0); eq(d.planned, 90); eq(s.logs.length, 0); eq(s.ideas.length, 0);
+});
+
+test('20 no trajeto + 40 em casa = 60 de 60 e 60 de 90, meta cumprida', function () {
+  var s = K.createState(TODAY);
+  K.completeBlock(s, TODAY, blockOn(s, TODAY, 'rota'), 20, {}, TODAY);
+  var casa = blockOn(s, TODAY, 'casa');
+  K.completeBlock(s, TODAY, casa, 40, {}, TODAY);
+  var d = K.daySummary(s, TODAY, TODAY);
+  eq(d.studied, 60); eq(d.goal, 60); eq(d.planned, 90);
+  eq(d.byPlace.trajeto, 20); eq(d.byPlace.casa, 40);
+  ok(d.goalMet, 'meta deveria estar cumprida'); eq(d.remainingPlan, 30); eq(d.remainingGoal, 0);
+});
+
+test('Corrigir 40 para 35 derruba para 55 e meta volta a andamento', function () {
+  var s = K.createState(TODAY);
+  K.completeBlock(s, TODAY, blockOn(s, TODAY, 'rota'), 20, {}, TODAY);
+  var log = K.completeBlock(s, TODAY, blockOn(s, TODAY, 'casa'), 40, {}, TODAY);
+  K.updateLog(s, log.id, { minutes: 35 }, TODAY);
+  var d = K.daySummary(s, TODAY, TODAY);
+  eq(d.studied, 55); ok(!d.goalMet); eq(d.status, 'andamento');
+});
+
+test('Marcar o mesmo bloco duas vezes atualiza, não duplica', function () {
+  var s = K.createState(TODAY);
+  var b = blockOn(s, TODAY, 'casa');
+  K.completeBlock(s, TODAY, b, 10, {}, TODAY);
+  K.completeBlock(s, TODAY, b, 15, {}, TODAY);
+  eq(s.logs.length, 1); eq(K.daySummary(s, TODAY, TODAY).studied, 15);
+});
+
+test('Desfazer um lançamento recalcula o total', function () {
+  var s = K.createState(TODAY);
+  var log = K.completeBlock(s, TODAY, blockOn(s, TODAY, 'casa'), 25, {}, TODAY);
+  K.removeLog(s, log.id);
+  eq(K.daySummary(s, TODAY, TODAY).studied, 0);
+});
+
+test('Semana: 90 na segunda, 0 na terça, 30 na quarta = 120, 2 dias, 1 meta', function () {
+  var s = K.createState(MON);
+  K.addFreeLog(s, MON, { title: 'Violão', instrument: 'violao', minutes: 90 }, TODAY);
+  K.addFreeLog(s, TODAY, { title: 'Baixo', instrument: 'baixo', minutes: 30 }, TODAY);
+  var w = K.weekSummary(s, MON, TODAY);
+  eq(w.total, 120); eq(w.studiedDays, 2); eq(w.goalDays, 1);
+  eq(w.byInstrument.violao, 90); eq(w.byInstrument.baixo, 30);
+});
+
+test('Concluir toda a grade ideal pelos tempos previstos soma 600', function () {
+  var s = K.createState(MON);
+  var sunday = K.addDays(MON, 6);
+  for (var i = 0; i < 7; i++) {
+    var d = K.addDays(MON, i);
+    K.planFor(s, d).forEach(function (b) { K.completeBlock(s, d, b, b.minutes, {}, sunday); });
+  }
+  var w = K.weekSummary(s, MON, sunday);
+  eq(w.total, 600); eq(w.planned, 600); eq(w.planDays, 7); eq(w.goalDays, 7);
+});
+
+test('As duas grades (sem e com teclado) têm 600 minutos e respeitam a redistribuição', function () {
+  var s = K.createState(MON);
+  eq(K.weekPlanTotal(s, MON), 600);
+  K.setKeyboard(s, true, '0000-01-01');
+  eq(K.weekPlanTotal(s, MON), 600);
+  var by = {};
+  for (var i = 0; i < 7; i++) K.planFor(s, K.addDays(MON, i)).forEach(function (b) { by[b.instrument] = (by[b.instrument] || 0) + b.minutes; });
+  eq(by.teclado, 180); eq(by.violao, 135); eq(by.baixo, 60); eq(by.flauta, 45); eq(by.geral, 180);
+});
+
+test('Grade atual por instrumento confere com o README (4h10, 1h25, 55 min, 3h30)', function () {
+  var s = K.createState(MON), by = {};
+  for (var i = 0; i < 7; i++) K.planFor(s, K.addDays(MON, i)).forEach(function (b) { by[b.instrument] = (by[b.instrument] || 0) + b.minutes; });
+  eq(by.violao, 250); eq(by.baixo, 85); eq(by.flauta, 55); eq(by.geral, 210); eq(by.teclado, undefined);
+});
+
+test('Ativar o teclado numa data futura muda só os próximos dias', function () {
+  var s = K.createState(MON);
+  K.completeBlock(s, MON, K.planFor(s, MON)[3], 10, {}, TODAY);
+  var before = JSON.stringify(K.planFor(s, MON));
+  K.setKeyboard(s, true, '2026-12-28');
+  eq(JSON.stringify(K.planFor(s, MON)), before, 'segunda passada mudou');
+  ok(!K.planFor(s, '2026-12-27').some(function (b) { return b.instrument === 'teclado'; }), 'domingo anterior tem teclado');
+  ok(K.planFor(s, '2026-12-28').some(function (b) { return b.instrument === 'teclado'; }), 'dia 28 sem teclado');
+  eq(K.daySummary(s, MON, TODAY).studied, 10, 'histórico alterado');
+});
+
+test('Sessões de 60 e 120 minutos ajustam a grade sem mexer no passado', function () {
+  var s = K.createState(MON);
+  K.setLevel(s, 60, TODAY);
+  eq(K.daySummary(s, MON, TODAY).planned, 90, 'segunda passada mudou');
+  for (var i = 2; i < 7; i++) eq(K.daySummary(s, K.addDays(MON, i), TODAY).planned, 60);
+  K.setLevel(s, 120, '2026-12-21');
+  eq(K.weekPlanTotal(s, '2026-12-21'), 120 * 6 + 90);
+});
+
+test('Não registra tempo em data futura', function () {
+  var s = K.createState(TODAY);
+  var threw = false;
+  try { K.addFreeLog(s, '2026-12-17', { minutes: 10 }, TODAY); } catch (e) { threw = true; }
+  ok(threw); eq(s.logs.length, 0);
+});
+
+test('Bloco com duas etiquetas conta uma vez; ideia não soma minutos', function () {
+  var s = K.createState(MON);
+  var compor = K.planFor(s, '2026-12-17').filter(function (b) { return b.tags.indexOf('composicao') >= 0; })[0];
+  K.completeBlock(s, '2026-12-17', compor, 10, {}, '2026-12-17');
+  K.addIdea(s, { notes: 'Frase em Ré' }, '2026-12-17');
+  var d = K.daySummary(s, '2026-12-17', '2026-12-17');
+  eq(d.studied, 10); eq(d.byInstrument.violao, 10);
+});
+
+test('Ideia sobrevive a fechar e reabrir, e continua editável', function () {
+  var s = K.createState(TODAY);
+  var idea = K.addIdea(s, { notes: 'Motivo Fá Fá Mi Mi' }, TODAY);
+  var reopened = JSON.parse(JSON.stringify(s));
+  var found = reopened.ideas.filter(function (x) { return x.id === idea.id; })[0];
+  ok(found, 'ideia sumiu');
+  K.updateIdea(reopened, idea.id, { notes: found.notes + '\nresposta: Sol Lá Sol', status: 'desenvolvimento' });
+  eq(reopened.ideas[0].status, 'desenvolvimento'); ok(/resposta/.test(reopened.ideas[0].notes));
+});
+
+test('Exportar e restaurar preserva tudo e não duplica', function () {
+  var s = K.createState(MON);
+  K.completeBlock(s, MON, K.planFor(s, MON)[0], 15, { note: 'Ré maior ok' }, TODAY);
+  K.addFreeLog(s, TODAY, { title: 'Odeon', instrument: 'violao', minutes: 25 }, TODAY);
+  K.addIdea(s, { title: 'Choro em Ré', chords: 'D7M | B7 | Em7 | A7' }, TODAY);
+  s.dayNotes[TODAY] = { good: 'Arpejos limpos', hard: 'Pestana', next: 'Odeon compasso 9' };
+  var file = JSON.stringify(K.exportData(s));
+  var r = K.validateImport(JSON.parse(file));
+  ok(r.ok, r.errors.join(' '));
+  eq(JSON.stringify(r.state.logs), JSON.stringify(s.logs));
+  eq(JSON.stringify(r.state.ideas), JSON.stringify(s.ideas));
+  eq(r.state.dayNotes[TODAY].next, 'Odeon compasso 9');
+  var again = K.validateImport(JSON.parse(JSON.stringify(K.exportData(r.state))));
+  eq(again.state.logs.length, 2); eq(again.counts.minutes, 40);
+});
+
+test('Importação rejeita arquivo inválido e duplicado', function () {
+  ok(!K.validateImport({ hello: 1 }).ok);
+  var s = K.createState(TODAY);
+  var log = K.addFreeLog(s, TODAY, { minutes: 5 }, TODAY);
+  var bad = K.exportData(s); bad.data.logs.push(JSON.parse(JSON.stringify(log)));
+  ok(!K.validateImport(bad).ok, 'duplicado aceito');
+  var future = K.exportData(s); future.formatVersion = 99;
+  ok(!K.validateImport(future).ok, 'formato futuro aceito');
+});
+
+test('Resumo para IA usa registros reais e aponta o que falta', function () {
+  var s = K.createState(MON);
+  K.addFreeLog(s, MON, { title: 'Escalas', instrument: 'violao', minutes: 60 }, TODAY);
+  var r = K.weeklySummary(s, MON, TODAY);
+  ok(/estudei 1h em 1 dia e atingi 60 minutos em 1 dia\./.test(r.text), r.text.slice(0, 300));
+  ok(/foco atual é violão/.test(r.text));
+  ok(/Violão/.test(r.text)); ok(r.missing.length > 0, 'deveria apontar faltas');
+  ok(/\[sem registro\]/.test(r.text)); ok(!/canto/i.test(r.text.replace('Não inclua canto', '')));
+});
+
+test('Pendências de dias anteriores podem ser reagendadas sem virar dívida', function () {
+  var s = K.createState(MON);
+  var pend = K.pendingFor(s, TODAY);
+  eq(pend.length, K.planFor(s, MON).length + K.planFor(s, '2026-12-15').length);
+  K.reschedule(s, pend[0].date, pend[0].block, TODAY);
+  eq(K.pendingFor(s, TODAY).length, pend.length - 1);
+  eq(K.daySummary(s, TODAY, TODAY).planned, 90, 'reagendado não aumenta o plano');
+});
+
+test('Tema da semana avança, repete e começa em Dó maior', function () {
+  var s = K.createState(TODAY);
+  eq(K.themeFor(s, TODAY).key, 'C');
+  eq(K.themeFor(s, '2026-12-21').key, 'G');
+  K.repeatWeek(s, MON);
+  eq(K.themeFor(s, '2026-12-21').key, 'C');
+  eq(K.themeFor(s, '2026-12-28').key, 'G');
+});
+
+console.log('\nTeoria');
+test('F#m7 = Fá♯ Lá Dó♯ Mi', function () { eq(T.chordNotes('F#', 'm7').map(T.pt).join(' '), 'Fá♯ Lá Dó♯ Mi'); });
+test('Terça maior de Mi = Sol♯', function () { eq(T.pt(T.up(T.note('E'), 2, 4)), 'Sol♯'); });
+test('Relativo menor de Ré maior = Si', function () { eq(T.pt(T.relativeMinor('D')), 'Si'); });
+test('II-V-I de Si♭ maior = Cm7 F7 Bb7M', function () { eq(T.twoFiveOne('Bb').join(' '), 'Cm7 F7 Bb7M'); });
+test('Campo harmônico de Dó confere com o README', function () {
+  eq(T.harmonicField('C').map(function (x) { return x.cifra; }).join(' '), 'C7M Dm7 Em7 F7M G7 Am7 Bm7(b5)');
+  eq(T.harmonicField('C')[4].notas.join(' '), 'Sol Si Ré Fá');
+});
+test('Escala de Mi♭ maior soletrada sem enarmonia errada', function () {
+  eq(T.majorScale('Eb').map(T.pt).join(' '), 'Mi♭ Fá Sol Lá♭ Si♭ Dó Ré');
+});
+test('Perguntas de revisão sempre têm resposta', function () {
+  for (var i = 0; i < 300; i++) { var q = T.reviewQuestion(); ok(q.q && q.a && !/undefined/.test(q.a + q.q), JSON.stringify(q)); }
+});
+
+console.log('\nPasso a passo dos exercícios');
+test('Todo bloco das duas grades tem passo a passo', function () {
+  [C.data.BASE, C.data.KEYS_ON].forEach(function (grid) {
+    for (var i = 0; i < 7; i++) grid[i].forEach(function (b) { ok(GD.guideFor(b), 'sem guia: ' + b.id); });
+  });
+});
+test('Os minutos dos passos somam a duração do bloco, em qualquer duração', function () {
+  var s = K.createState(MON);
+  [60, 90, 120].forEach(function (lvl) {
+    K.setLevel(s, lvl, MON);
+    for (var i = 0; i < 7; i++) K.planFor(s, K.addDays(MON, i)).forEach(function (b) {
+      var gd = GD.guideFor(b, K.themeFor(s, MON));
+      eq(gd.steps.reduce(function (a, x) { return a + x.minutes; }, 0), b.minutes, b.id + ' em ' + lvl);
+      ok(gd.steps.every(function (x) { return x.minutes >= 1; }), b.id + ' tem passo com 0 min');
+    });
+  });
+});
+test('Os textos usam a tonalidade da semana e não deixam marcadores', function () {
+  var s = K.createState(MON);
+  var wk2 = K.addDays(MON, 7);   /* semana 2: Sol maior */
+  var b = K.planFor(s, wk2).filter(function (x) { return x.id === 'seg-c2'; })[0];
+  var gd = GD.guideFor(b, K.themeFor(s, wk2));
+  ok(/Sol maior/.test(gd.goal), gd.goal);
+  ok(/Fá♯/.test(gd.steps[1].text), gd.steps[1].text);
+  var all = JSON.stringify(GD.GUIDES).match(/\{(\w+)\}/g) || [];
+  var vars = GD.varsFor('C', 'G');
+  all.forEach(function (m) { ok(vars[m.slice(1, -1)] !== undefined, 'marcador sem valor: ' + m); });
+  var iivi = GD.guideFor({ id: 'qui-c3', minutes: 15 }, K.themeFor(s, MON));
+  ok(/Fá\) desce meio tom para a terça de C7M \(Mi\)/.test(iivi.steps[1].text), iivi.steps[1].text);
+});
+test('Texto escrito por você no plano substitui o passo a passo', function () {
+  var s = K.createState(MON);
+  var blocks = K.planFor(s, MON);
+  blocks[3].how = 'Meu exercício'; blocks[3].ownHow = true;
+  K.saveDay(s, 0, blocks, MON);
+  eq(GD.guideFor(K.planFor(s, MON)[3]), null);
+  ok(GD.guideFor(K.planFor(s, MON)[4]), 'os outros continuam com guia');
+});
+
+console.log('\nArmazenamento e sincronização');
+function sample() {
+  var s = K.createState(MON);
+  K.completeBlock(s, MON, K.planFor(s, MON)[0], 15, { note: 'ok' }, TODAY);
+  K.addFreeLog(s, TODAY, { title: 'Odeon', instrument: 'violao', minutes: 25 }, TODAY);
+  K.addIdea(s, { title: 'Choro em Ré' }, TODAY);
+  s.dayNotes[TODAY] = { good: 'Arpejos', hard: '', next: 'Odeon' };
+  s.weekNotes[MON] = { evidence: 'II-V-I em dois tons' };
+  K.reschedule(s, MON, K.planFor(s, MON)[1], TODAY);
+  K.setKeyboard(s, true, '2027-01-11');
+  return s;
+}
+test('Estado vira documentos e volta igual', function () {
+  var s = sample();
+  var docs = S.toDocs(s);
+  ok(docs.meta && docs['w_' + MON], 'faltou meta ou semana');
+  eq(Object.keys(docs).filter(function (k) { return /^plan_/.test(k); }).length, 2);
+  var back = S.fromDocs(JSON.parse(JSON.stringify(docs)), TODAY);
+  eq(S.canon(S.toDocs(back)), S.canon(docs));
+  eq(K.weekSummary(back, MON, TODAY).total, 40);
+});
+test('Junção em três vias preserva registros dos dois aparelhos na mesma semana', function () {
+  var base = S.toDocs(sample());
+  var a = S.fromDocs(JSON.parse(JSON.stringify(base)), TODAY);
+  var b = S.fromDocs(JSON.parse(JSON.stringify(base)), TODAY);
+  K.addFreeLog(a, TODAY, { title: 'A', minutes: 10 }, TODAY);
+  K.addFreeLog(b, TODAY, { title: 'B', minutes: 20 }, TODAY);
+  var merged = S.fromDocs(S.merge3(S.toDocs(a), base, S.toDocs(b)), TODAY);
+  eq(K.daySummary(merged, TODAY, TODAY).studied, 25 + 10 + 20);
+});
+
+/* Banco simulado com a mesma interface do db do claude.ai */
+function FakeDb() {
+  var docs = {}, listeners = [];
+  function snap(prev, fromCache) {
+    var ids = Object.keys(docs).sort();
+    var changes = [];
+    ids.forEach(function (id) {
+      if (!(id in prev)) changes.push({ type: 'added', doc: d(id) });
+      else if (prev[id] !== JSON.stringify(docs[id])) changes.push({ type: 'modified', doc: d(id) });
+    });
+    Object.keys(prev).forEach(function (id) { if (!(id in docs)) changes.push({ type: 'removed', doc: { id: id, exists: true, data: function () { return {}; } } }); });
+    return { docs: ids.map(d), empty: !ids.length, size: ids.length, metadata: { fromCache: !!fromCache, hasPendingWrites: false }, docChanges: function () { return changes; } };
+  }
+  function d(id) { var body = JSON.parse(JSON.stringify(docs[id])); return { id: id, exists: true, data: function () { return body; } }; }
+  function notify() {
+    listeners.forEach(function (l) {
+      var s = snap(l.prev, false);
+      l.prev = {}; Object.keys(docs).forEach(function (id) { l.prev[id] = JSON.stringify(docs[id]); });
+      if (s.docChanges().length) l.next(s);
+    });
+  }
+  var writes = 0;
+  return {
+    docs: docs, writes: function () { return writes; },
+    col: {
+      doc: function (id) {
+        return {
+          set: function (b) { writes++; return new Promise(function (r) { setTimeout(function () { docs[id] = JSON.parse(JSON.stringify(b)); notify(); r(); }, 5); }); },
+          delete: function () { writes++; return new Promise(function (r) { setTimeout(function () { delete docs[id]; notify(); r(); }, 5); }); }
+        };
+      },
+      onSnapshot: function (next) {
+        var l = { next: next, prev: {} };
+        listeners.push(l);
+        setTimeout(function () {
+          var s = snap({}, false);
+          Object.keys(docs).forEach(function (id) { l.prev[id] = JSON.stringify(docs[id]); });
+          next(s);
+        }, 20);
+        return function () { listeners.splice(listeners.indexOf(l), 1); };
+      }
+    }
+  };
+}
+function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+function device(db) {
+  var dev = { state: K.createState(TODAY), status: '' };
+  var base = S.toDocs(dev.state);
+  dev.sync = S.createSync(db.col, {
+    onState: function (st) { dev.state = st; }, onStatus: function (s) { dev.status = s; }, onError: function (m) { dev.error = m; }
+  }, TODAY);
+  dev.start = function () { dev.sync.start(dev.state, base); };
+  dev.act = function (fn) { fn(dev.state); dev.sync.save(dev.state); };
+  return dev;
+}
+
+var asyncTests = [
+  ['Conta nova: nada é gravado até a primeira ação; depois grava plano, meta e semana', async function () {
+    var db = FakeDb(), a = device(db);
+    a.start(); await wait(60);
+    eq(db.writes(), 0, 'gravou ao abrir');
+    a.act(function (s) { K.addFreeLog(s, TODAY, { title: 'Violão', instrument: 'violao', minutes: 30 }, TODAY); });
+    await wait(80);
+    ok(db.docs.meta, 'sem meta'); ok(db.docs['w_' + MON], 'sem semana');
+    ok(Object.keys(db.docs).some(function (k) { return /^plan_/.test(k); }), 'sem plano');
+    eq(a.status, 'sincronizado');
+  }],
+  ['Dois aparelhos: o que um registra aparece no outro, sem perder nada', async function () {
+    var db = FakeDb(), a = device(db);
+    a.start(); await wait(60);
+    a.act(function (s) { K.addFreeLog(s, TODAY, { title: 'A', minutes: 30 }, TODAY); });
+    await wait(80);
+    var b = device(db); b.start(); await wait(80);
+    eq(K.daySummary(b.state, TODAY, TODAY).studied, 30, 'B não recebeu');
+    eq(b.state.settings.startDate, a.state.settings.startDate);
+    b.act(function (s) { K.addFreeLog(s, TODAY, { title: 'B', minutes: 20 }, TODAY); K.addIdea(s, { title: 'Ideia do celular' }, TODAY); });
+    await wait(100);
+    eq(K.daySummary(a.state, TODAY, TODAY).studied, 50, 'A não recebeu');
+    eq(a.state.ideas.length, 1);
+    a.act(function (s) { K.removeIdea(s, s.ideas[0].id); });
+    await wait(100);
+    eq(b.state.ideas.length, 0, 'exclusão não chegou');
+  }],
+  ['Registro feito antes do banco responder é juntado, não perdido', async function () {
+    var db = FakeDb(), a = device(db);
+    a.start(); await wait(60);
+    a.act(function (s) { K.addFreeLog(s, TODAY, { title: 'A', minutes: 30 }, TODAY); s.settings.level = 90; });
+    await wait(80);
+    var c = device(db);
+    var before = db.writes();
+    c.start();
+    c.act(function (s) { K.addFreeLog(s, TODAY, { title: 'Offline', minutes: 15 }, TODAY); });   /* antes do snapshot */
+    await wait(10);
+    eq(db.writes(), before, 'gravou antes de ler');
+    await wait(120);
+    eq(K.daySummary(c.state, TODAY, TODAY).studied, 45, 'junção local');
+    eq(Object.keys(db.docs['w_' + MON].logs).length, 2, 'junção no banco');
+    eq(K.daySummary(a.state, TODAY, TODAY).studied, 45, 'A não recebeu a junção');
+    eq(c.state.planVersions.length, a.state.planVersions.length, 'plano duplicado');
+  }],
+  ['Sem internet, com cópia de visita anterior: registra e envia quando voltar', async function () {
+    var db = FakeDb(), a = device(db);
+    a.start(); await wait(60);
+    a.act(function (s) { K.addFreeLog(s, TODAY, { title: 'A', minutes: 30 }, TODAY); });
+    await wait(80);
+    /* banco que só entrega a cópia local e guarda as gravações para depois */
+    var queued = [];
+    var offlineCol = {
+      doc: function (id) { return { set: function (b) { return new Promise(function (r) { queued.push(function () { db.col.doc(id).set(b).then(r); }); }); }, delete: function () { return Promise.resolve(); } }; },
+      onSnapshot: function (next) {
+        var ids = Object.keys(db.docs);
+        setTimeout(function () {
+          next({ docs: ids.map(function (id) { var b = JSON.parse(JSON.stringify(db.docs[id])); return { id: id, exists: true, data: function () { return b; } }; }),
+            empty: !ids.length, metadata: { fromCache: true }, docChanges: function () { return []; } });
+        }, 5);
+        return function () {};
+      }
+    };
+    var c = { state: K.createState(TODAY) };
+    var base = S.toDocs(c.state);
+    c.sync = S.createSync(offlineCol, { onState: function (st) { c.state = st; }, onStatus: function (s) { c.status = s; } }, TODAY, { workOffline: true, loadTimeoutMs: 40 });
+    c.sync.start(c.state, base);
+    await wait(80);
+    eq(c.status, 'offline');
+    eq(K.daySummary(c.state, TODAY, TODAY).studied, 30, 'não mostrou a cópia');
+    K.addFreeLog(c.state, TODAY, { title: 'No ônibus', minutes: 15 }, TODAY);
+    c.sync.save(c.state);
+    eq(queued.length, 1, 'não guardou para enviar');
+    queued.forEach(function (f) { f(); });
+    await wait(60);
+    eq(Object.keys(db.docs['w_' + MON].logs).length, 2, 'não chegou ao banco');
+    eq(K.daySummary(a.state, TODAY, TODAY).studied, 45, 'o outro aparelho não recebeu');
+  }],
+  ['Restaurar uma cópia substitui o banco sem duplicar', async function () {
+    var db = FakeDb(), a = device(db);
+    a.start(); await wait(60);
+    a.act(function (s) { K.addFreeLog(s, TODAY, { title: 'Antes', minutes: 99 }, TODAY); });
+    await wait(80);
+    var restored = K.validateImport(K.exportData(sample())).state;
+    a.state = restored; a.sync.save(restored);
+    await wait(120);
+    var b = device(db); b.start(); await wait(80);
+    eq(K.weekSummary(b.state, MON, TODAY).total, 40);
+    eq(b.state.ideas.length, 1);
+  }]
+];
+
+(async function () {
+  for (var i = 0; i < asyncTests.length; i++) {
+    try { await asyncTests[i][1](); passed++; console.log('  ok  ' + asyncTests[i][0]); }
+    catch (e) { failed++; console.log('  FALHOU  ' + asyncTests[i][0] + '\n        ' + e.message); }
+  }
+  console.log('\n' + passed + ' passaram, ' + failed + ' falharam\n');
+  process.exit(failed ? 1 : 0);
+})();

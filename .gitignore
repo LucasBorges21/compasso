@@ -1,0 +1,11 @@
+# Cópias de segurança e resumos baixados do app: contêm seu histórico pessoal
+compasso-backup-*.json
+compasso-antes-de-restaurar-*.json
+compasso-resumo-*.md
+
+# Sistema e editores
+.DS_Store
+Thumbs.db
+.vscode/
+*.log
+node_modules/
