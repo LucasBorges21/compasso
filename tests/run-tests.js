@@ -3,6 +3,7 @@
 require('../js/theory.js');
 require('../js/data.js');
 require('../js/guides.js');
+require('../js/books.js');
 require('../js/core.js');
 require('../js/store.js');
 var C = globalThis.Compasso, K = C.core, T = C.theory, GD = C.guides, S = C.store;
@@ -267,6 +268,44 @@ test('Mais acordes e cifras no padrão Chediak', function () {
   eq(T.chordSymbol(N('Bb'), '7M'), 'Bb7M');
   eq(T.chordSymbol(N('C'), '°7'), 'C°');
   eq(T.chordSymbol(N('D'), '(#5)'), 'D(#5)');
+});
+
+console.log('\nLivros e unidades');
+test('Toda referência aponta para capítulo existente e ids são únicos', function () {
+  var B = C.books, seen = {};
+  B.UNITS.forEach(function (u) {
+    ok(!seen[u.id], 'id repetido: ' + u.id); seen[u.id] = 1;
+    ok(['altura', 'ritmo', 'consulta'].indexOf(u.track) >= 0, u.id);
+    ok(u.refs.length > 0, 'sem referência: ' + u.id);
+    u.refs.forEach(function (r) {
+      ok(B.SOURCES[r.src], 'livro inexistente em ' + u.id);
+      ok(B.chapter(r.src, r.cap), 'capítulo inexistente: ' + r.src + ' ' + r.cap + ' em ' + u.id);
+      if (r.to) ok(B.chapter(r.src, r.to), 'capítulo final inexistente em ' + u.id);
+    });
+    if (u.track === 'consulta') eq(u.skills.length, 0, u.id);
+    else ok(u.skills.length > 0, 'sem questões: ' + u.id);
+  });
+});
+test('Páginas calculadas pelo sumário', function () {
+  var B = C.books;
+  eq(B.pagesFor({ src: 'med', cap: 'XI' }), '71–74');
+  eq(B.pagesFor({ src: 'med', cap: 'LVIII' }), '388–392');
+  eq(B.pagesFor({ src: 'med', cap: 'XL', to: 'XLIII' }), '271–292');
+  eq(B.pagesFor({ src: 'chediak', cap: 'II.XVI' }), '97');
+  eq(B.pagesFor({ src: 'chediak', cap: 'II.XXXV' }), '116–119');
+  eq(B.pagesFor({ src: 'guest', cap: 'tom-maior' }), '');
+  eq(B.refLabel({ src: 'med', cap: 'XI' }), 'Med, cap. XI, p. 71–74');
+  eq(B.refLabel({ src: 'chediak', cap: 'II.VI', to: 'II.IX' }), 'Chediak, parte II, caps. VI a IX, p. 84–93');
+  ok(/^Guest, seção “Harmonia no tom maior”$/.test(B.refLabel({ src: 'guest', cap: 'tom-maior' })), B.refLabel({ src: 'guest', cap: 'tom-maior' }));
+  eq(B.refLabel({ src: 'med', cap: 'XI' }, { 'med:XI': '70–73' }), 'Med, cap. XI, p. 70–73');
+});
+test('Trilhas na ordem do nível do usuário', function () {
+  var B = C.books;
+  eq(B.unitsOf('altura')[0].id, 'a-pauta');
+  ok(B.unitsOf('altura').length >= 20);
+  eq(B.unitsOf('ritmo')[0].id, 'r-valores');
+  ok(B.unitsOf('consulta').length >= 6);
+  eq(B.unitById('h-emprestimo').refs[0].src, 'chediak');
 });
 
 console.log('\nPasso a passo dos exercícios');
