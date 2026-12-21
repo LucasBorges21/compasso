@@ -255,7 +255,7 @@
     var free = s.logs.filter(function (l) { return l.source === 'livre'; });
     var out = [];
 
-    out.push('<header class="page-head day-head">');
+    out.push('<header class="page-head day-head hero-panel">');
     out.push('<div class="day-nav">' +
       '<a class="icon-btn" href="#dia-' + K.addDays(date, -1) + '" aria-label="Dia anterior">‹</a>' +
       '<p class="date">' + esc(isToday ? 'Hoje, ' + K.longDate(date).toLowerCase() : K.longDate(date)) + '</p>' +
@@ -266,9 +266,8 @@
       out.push('<p class="theme"><span class="key-badge">' + esc(T.pt(T.note(theme.key))) + '</span>Tonalidade da semana: ' + esc(T.keyName(theme.key)) + '.' +
         (wkU.altura ? ' Teoria: ' + esc(wkU.altura.title) + '.' : '') + '</p>');
     }
-    out.push('</header>');
-
     out.push(staffHero(s, future));
+    out.push('</header>');
 
     if (future) {
       out.push('<p class="notice">Este dia ainda não chegou. Você pode ver o plano, mas o tempo só é registrado no dia em que o estudo acontecer.</p>');
@@ -458,7 +457,7 @@
     var title = KIND_TITLE[se.kind] + (unit ? ': ' + unit.title : '');
     if (se.result) return treinoResult(se, unit, title);
     var q = se.questions[se.i], n = se.questions.length;
-    var h = '<header class="page-head"><a class="link" href="#hoje">‹ Sair</a><h1 class="drill-title">' + esc(title) + '</h1>' +
+    var h = '<header class="page-head hero-panel"><a class="link" href="#hoje">‹ Sair</a><h1 class="drill-title">' + esc(title) + '</h1>' +
       '<div class="q-progress" aria-label="Questão ' + (se.i + 1) + ' de ' + n + '"><span style="width:' + ((se.i) / n * 100).toFixed(1) + '%"></span></div>' +
       '<p class="muted small">Questão ' + (se.i + 1) + ' de ' + n + (se.kind === 'prova' ? '. Para dominar: 14 acertos.' : '') + '</p></header>';
     h += '<section class="drill">' + (q.staff ? staffSvg(q.staff) : '') + '<p class="q-prompt">' + esc(q.prompt) + '</p><div class="q-options">';
@@ -487,7 +486,7 @@
   function treinoResult(se, unit, title) {
     var r = se.result, a = r.attempt;
     var pct = Math.round(100 * r.pct);
-    var h = '<header class="page-head"><a class="link" href="#hoje">‹ Hoje</a><h1 class="drill-title">' + esc(title) + '</h1></header>' +
+    var h = '<header class="page-head hero-panel"><a class="link" href="#hoje">‹ Hoje</a><h1 class="drill-title">' + esc(title) + '</h1></header>' +
       '<section class="drill-result"><p class="big"><strong>' + a.right + '</strong><span> de ' + a.total + '</span></p>' +
       '<p class="muted">' + pct + '% de acerto, em ' + fmtMs(a.ms) + '.</p>';
     if (se.kind === 'prova') {
@@ -671,16 +670,16 @@
     var range = d1.getMonth() === d2.getMonth()
       ? d1.getDate() + ' a ' + d2.getDate() + ' de ' + K.MONTH_NAMES[d2.getMonth()]
       : d1.getDate() + ' de ' + K.MONTH_NAMES[d1.getMonth()] + ' a ' + d2.getDate() + ' de ' + K.MONTH_NAMES[d2.getMonth()];
-    out.push('<header class="page-head"><div class="day-nav">' +
+    var wkT = K.weekUnits(state, mon, t);
+    out.push('<header class="page-head hero-panel"><div class="day-nav">' +
       '<a class="icon-btn" href="#semana-' + K.addDays(mon, -7) + '" aria-label="Semana anterior">‹</a>' +
       '<p class="date">' + esc(range) + '</p>' +
       '<a class="icon-btn" href="#semana-' + K.addDays(mon, 7) + '" aria-label="Próxima semana">›</a>' +
       (isCurrent ? '' : '<a class="link" href="#semana">Esta semana</a>') + '</div>' +
       '<h1>' + (isCurrent ? 'Esta semana' : 'Semana de ' + K.shortDate(mon)) + '</h1>' +
-      (w.theme ? '<p class="theme"><span class="key-badge">' + esc(T.pt(T.note(w.theme.key))) + '</span>' + esc(T.keyName(w.theme.key)) + '. ' + esc(w.theme.fundamento) + '. Entrega autoral: ' + esc(w.theme.entrega.toLowerCase()) + '.</p>' : '') +
-      '</header>');
-
-    out.push(weekStaff(w, t));
+      (w.theme ? '<p class="theme"><span class="key-badge">' + esc(T.pt(T.note(w.theme.key))) + '</span>' + esc(T.keyName(w.theme.key)) + '.' +
+        (wkT.altura ? ' Teoria: ' + esc(wkT.altura.title) + '.' : '') + ' Entrega autoral: ' + esc(w.theme.entrega.toLowerCase()) + '.</p>' : '') +
+      weekStaff(w, t) + '</header>');
 
     out.push('<section class="stats">' +
       stat(fmt(w.total), 'de ' + fmt(w.planned) + ' planejados; mínimo ' + fmt(w.minimum)) +
