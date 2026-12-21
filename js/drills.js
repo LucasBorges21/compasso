@@ -64,6 +64,33 @@
     };
   }
 
+  /* Leitura em grupo: quatro notas seguidas, como num trecho de partitura. */
+  function readGroup(clef) {
+    return function (rng) {
+      var lo = clef === 'sol' ? 4 * 7 + 0 : 2 * 7 + 2, hi = lo + 14;
+      var abs = lo + 2 + Math.floor(rng() * 10), notes = [];
+      for (var i = 0; i < 4; i++) {
+        if (i > 0) {
+          var step;
+          do { step = pick([-3, -2, -1, 1, 1, 2, 2, 3, -1, 4, -4], rng); } while (abs + step < lo || abs + step > hi);
+          abs += step;
+        }
+        notes.push({ l: abs % 7, a: 0, oct: Math.floor(abs / 7) });
+      }
+      var names = function (ns) { return ns.map(function (n) { return pt(n); }).join(', '); };
+      var ans = names(notes);
+      var mv = function (n, d) { var x = n.oct * 7 + n.l + d; return { l: ((x % 7) + 7) % 7, a: 0, oct: Math.floor(x / 7) }; };
+      var shiftUp = notes.map(function (n) { return mv(n, 1); });
+      var shiftDown = notes.map(function (n) { return mv(n, -1); });
+      var oneWrong = notes.map(function (n, i) { return i === 2 ? mv(n, rng() < 0.5 ? 2 : -2) : n; });
+      var swapped = [notes[0], notes[2], notes[1], notes[3]];
+      return Q(rng, 'Leia o trecho na clave de ' + (clef === 'sol' ? 'Sol' : 'Fá') + ', da esquerda para a direita.', ans,
+        [names(shiftUp), names(shiftDown), names(oneWrong), names(swapped)],
+        'As notas são ' + ans + '. Leia pelo desenho: de uma linha para o espaço vizinho é a nota seguinte; de uma linha para a próxima linha, pula uma nota.',
+        { staff: { clef: clef, notes: notes } });
+    };
+  }
+
   /* ---------- intervalos ---------- */
   var SIMPLE_Q = { 1: ['J'], 2: ['M', 'm'], 3: ['M', 'm'], 4: ['J'], 5: ['J'], 6: ['M', 'm'], 7: ['M', 'm'], 8: ['J'] };
   var ALT_Q = { 2: ['A'], 3: ['d'], 4: ['A', 'd'], 5: ['A', 'd'], 6: ['A'], 7: ['d'] };
@@ -130,6 +157,8 @@
     /* ---------- leitura ---------- */
     'nota-sol': { label: 'Notas na clave de Sol', gen: readNote('sol') },
     'nota-fa': { label: 'Notas na clave de Fá', gen: readNote('fa') },
+    'leitura-sol-grupo': { label: 'Leitura de trechos na clave de Sol', gen: readGroup('sol') },
+    'leitura-fa-grupo': { label: 'Leitura de trechos na clave de Fá', gen: readGroup('fa') },
 
     /* ---------- semitom e enarmonia ---------- */
     'semitom': {
@@ -635,9 +664,18 @@
     'tempos-fortes': {
       label: 'Tempos fortes e fracos', gen: function (rng) {
         var list = [['binário', 'forte, fraco'], ['ternário', 'forte, fraco, fraco'], ['quaternário', 'forte, fraco, meio-forte, fraco']];
+        var EXPL = 'Binário: forte, fraco. Ternário: forte, fraco, fraco. Quaternário: forte, fraco, meio-forte, fraco.';
+        var extra = [
+          ['Em 4/4, qual tempo é meio-forte?', '3º tempo', ['1º tempo', '2º tempo', '4º tempo']],
+          ['Em 3/4, qual tempo é o forte?', '1º tempo', ['2º tempo', '3º tempo', 'Nenhum']],
+          ['Em 2/4, qual tempo é fraco?', '2º tempo', ['1º tempo', 'Os dois', 'Nenhum']],
+          ['Uma valsa (3/4) acentua:', 'o 1º de cada três tempos', ['o 2º de cada três tempos', 'todos os tempos igualmente', 'o 3º de cada três tempos']],
+          ['Em 6/8 (binário composto), quantos tempos fortes há por compasso?', '1', ['2', '3', '6']],
+          ['O samba em 2/4 costuma ter o surdo mais forte no:', '2º tempo', ['1º tempo', 'contratempo do 1º tempo', 'nenhum tempo']]
+        ];
+        if (rng() < 0.5) { var e = pick(extra, rng); return Q(rng, e[0], e[1], e[2], EXPL + (/samba/.test(e[0]) ? ' No samba, o surdo de primeira marca o 2º tempo, o que inverte a sensação de peso.' : '')); }
         var it = pick(list, rng);
-        return Q(rng, 'Como se acentuam os tempos do compasso ' + it[0] + '?', it[1], list.map(function (x) { return x[1]; }).concat(['forte, forte, fraco, fraco']),
-          'Binário: forte, fraco. Ternário: forte, fraco, fraco. Quaternário: forte, fraco, meio-forte, fraco.');
+        return Q(rng, 'Como se acentuam os tempos do compasso ' + it[0] + '?', it[1], list.map(function (x) { return x[1]; }).concat(['forte, forte, fraco, fraco']), EXPL);
       }
     },
     'sincope': {
@@ -646,15 +684,24 @@
           ['Contratempo', 'Notas nos tempos fracos ou partes fracas, com pausas nos tempos fortes.'],
           ['Anacruse', 'Notas que vêm antes do primeiro tempo forte da música.'],
           ['Ligadura', 'Sinal que une duas notas de mesma altura, somando seus valores.']];
-        var it = pick(defs.slice(0, 3), rng);
-        return Q(rng, it[1] + ' Como se chama?', it[0], defs.map(function (x) { return x[0]; }),
+        defs = defs.concat([
+          ['Síncope', 'Em 2/4, uma colcheia, uma semínima e uma colcheia, com a semínima atravessando o meio do compasso.'],
+          ['Síncope', 'Uma nota ligada do último tempo de um compasso ao primeiro tempo do seguinte.'],
+          ['Contratempo', 'Pausa de colcheia no tempo e colcheia na segunda metade, repetido a cada tempo.'],
+          ['Anacruse', 'Uma melodia que começa com uma colcheia antes da primeira barra de compasso.'],
+          ['Contratempo', 'Batidas só na parte fraca de cada tempo, como o “tchá” do reggae.']
+        ]);
+        var it = pick(defs.filter(function (x) { return x[0] !== 'Ligadura'; }), rng);
+        return Q(rng, it[1] + ' Como se chama?', it[0], ['Síncope', 'Contratempo', 'Anacruse', 'Ligadura'],
           'Síncope: deslocamento do acento para o tempo fraco, prolongado ao forte. Contratempo: notas no fraco, pausas no forte.');
       }
     },
     'quialteras': {
       label: 'Quiálteras', gen: function (rng) {
         var list = [['uma tercina de colcheias', 'colcheias', '2'], ['uma quintina de semicolcheias', 'semicolcheias', '4'],
-          ['uma sextina de semicolcheias', 'semicolcheias', '4'], ['uma tercina de semínimas', 'semínimas', '2'], ['uma duína em 6/8', 'colcheias', '3']];
+          ['uma sextina de semicolcheias', 'semicolcheias', '4'], ['uma tercina de semínimas', 'semínimas', '2'], ['uma duína em 6/8', 'colcheias', '3'],
+          ['uma tercina de mínimas', 'mínimas', '2'], ['uma tercina de semicolcheias', 'semicolcheias', '2'], ['uma quartina em 6/8', 'colcheias', '3'],
+          ['uma septina de semicolcheias', 'semicolcheias', '4']];
         var it = pick(list, rng);
         return Q(rng, 'Quantas ' + it[1] + ' normais ocupam o mesmo tempo que ' + it[0] + '?', it[2], ['1', '2', '3', '4', '5', '6'],
           'A quiáltera divide o tempo de outro jeito, ocupando o lugar de ' + it[2] + ' figuras normais.');
@@ -681,7 +728,8 @@
         var order = ['pp', 'p', 'mp', 'mf', 'f', 'ff'];
         var set = shuffle(order, rng).slice(0, 4);
         var sorted = set.slice().sort(function (a, b) { return order.indexOf(a) - order.indexOf(b); });
-        return Q(rng, 'Qual destas indicações é a mais forte?', sorted[3], set, 'Do mais suave ao mais forte: ' + order.join(', ') + '.');
+        var loud = rng() < 0.5;
+        return Q(rng, 'Qual destas indicações é a mais ' + (loud ? 'forte' : 'suave') + '?', loud ? sorted[3] : sorted[0], set, 'Do mais suave ao mais forte: ' + order.join(', ') + '.');
       }
     }
   };
@@ -694,5 +742,8 @@
     return q;
   }
 
-  C.drills = { SKILLS: SKILLS, makeQuestion: makeQuestion, staffPos: staffPos, staffPosText: staffPosText };
+  /* Identidade de uma questão: o mesmo enunciado, pauta e resposta contam como repetição. */
+  function signature(q) { return q.skill + '|' + q.prompt + '|' + (q.staff ? JSON.stringify(q.staff) : '') + '|' + q.answer + '|' + q.options.slice().sort().join('/'); }
+
+  C.drills = { SKILLS: SKILLS, makeQuestion: makeQuestion, staffPos: staffPos, staffPosText: staffPosText, signature: signature };
 })(typeof window !== 'undefined' ? window : globalThis);

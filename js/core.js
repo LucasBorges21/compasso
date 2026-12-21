@@ -159,8 +159,14 @@
     startNextUnit(state, track, date);
   }
   function pickR(arr, rng) { return arr[Math.floor(rng() * arr.length)]; }
-  function questionFrom(unit, skill, rng) {
-    var q = C.drills.makeQuestion(skill || pickR(unit.skills, rng), rng);
+  /* Gera uma questão evitando as já usadas na sessão (seen), com algumas tentativas. */
+  function questionFrom(unit, skill, rng, seen) {
+    var q, sig, tries = 0;
+    do {
+      q = C.drills.makeQuestion(skill || pickR(unit.skills, rng), rng);
+      sig = C.drills.signature(q);
+    } while (seen && seen[sig] && ++tries < 40);
+    if (seen) seen[sig] = 1;
     q.unitId = unit.id;
     return q;
   }
@@ -179,18 +185,18 @@
   function buildSession(state, kind, unitId, today, rng) {
     rng = rng || Math.random;
     today = today || todayISO();
-    var B_ = B(), qs = [];
+    var B_ = B(), qs = [], seen = {};
     if (kind === 'treino' || kind === 'prova') {
       var unit = B_.unitById(unitId);
       var order = [];
       while (order.length < SESSION_SIZE[kind]) order = order.concat(unit.skills);
       order = order.slice(0, SESSION_SIZE[kind]);
-      qs = order.map(function (sk) { return questionFrom(unit, sk, rng); });
+      qs = order.map(function (sk) { return questionFrom(unit, sk, rng, seen); });
       for (var i = qs.length - 1; i > 0; i--) { var j = Math.floor(rng() * (i + 1)); var t = qs[i]; qs[i] = qs[j]; qs[j] = t; }
     } else if (kind === 'revisao') {
       var wk = weekUnits(state, today, today);
       var cur = wk.altura || B_.unitById(state.theory.current.ritmo);
-      for (var a = 0; a < 5; a++) qs.push(questionFrom(cur, null, rng));
+      for (var a = 0; a < 5; a++) qs.push(questionFrom(cur, null, rng, seen));
       var stats = skillStats(state, today, 30);
       var pool = [];
       ['altura', 'ritmo'].forEach(function (track) {
@@ -208,13 +214,13 @@
       while (qs.length < SESSION_SIZE.revisao) {
         var r = rng() * sum, k = 0;
         while (r > pool[k].weight && k < pool.length - 1) { r -= pool[k].weight; k++; }
-        qs.push(questionFrom(pool[k].unit, null, rng));
+        qs.push(questionFrom(pool[k].unit, null, rng, seen));
       }
     } else if (kind === 'nivelamento') {
       PLACEMENT_UNITS.forEach(function (id) {
         var u = B_.unitById(id);
-        qs.push(questionFrom(u, u.skills[0], rng));
-        qs.push(questionFrom(u, u.skills[1] || u.skills[0], rng));
+        qs.push(questionFrom(u, u.skills[0], rng, seen));
+        qs.push(questionFrom(u, u.skills[1] || u.skills[0], rng, seen));
       });
     } else throw new Error('Tipo de sessão desconhecido: ' + kind);
     return { kind: kind, unitId: unitId || null, questions: qs };

@@ -382,6 +382,34 @@ test('Revisão: textos de armadura, vozes e compassos', function () {
     ok(!/figuras de \d/.test(c), c);
   }
 });
+test('Sessões sem questões repetidas', function () {
+  var s = K.createState(TODAY);
+  var strict = ['a-pauta', 'r-leitura', 'a-intervalos', 'a-aumdim', 'a-escalas-maiores', 'a-triades', 'a-tetrades'];
+  C.books.UNITS.filter(function (u) { return u.skills.length; }).forEach(function (u) {
+    ['treino', 'prova'].forEach(function (kind) {
+      for (var rep = 0; rep < 5; rep++) {
+        var sess = K.buildSession(s, kind, u.id, TODAY, seeded(1000 + rep));
+        var seen = {}, dup = 0;
+        sess.questions.forEach(function (q) { var k = C.drills.signature(q); if (seen[k]) dup++; seen[k] = 1; });
+        if (strict.indexOf(u.id) >= 0) eq(dup, 0, u.id + ' ' + kind + ' repetiu');
+        else ok(dup <= 2, u.id + ' ' + kind + ' repetiu ' + dup);
+      }
+    });
+  });
+});
+test('Leitura em grupo: quatro notas na pauta, sem a mesma nota em seguida', function () {
+  var rng = seeded(21);
+  ['leitura-sol-grupo', 'leitura-fa-grupo'].forEach(function (sk) {
+    for (var i = 0; i < 200; i++) {
+      var q = C.drills.makeQuestion(sk, rng);
+      eq(q.staff.notes.length, 4, sk);
+      eq(q.answer.split(', ').length, 4);
+      for (var j = 1; j < 4; j++) ok(q.staff.notes[j].l !== q.staff.notes[j - 1].l || q.staff.notes[j].oct !== q.staff.notes[j - 1].oct, 'nota repetida em seguida');
+    }
+  });
+  ok(C.books.unitById('a-pauta').skills.indexOf('leitura-sol-grupo') >= 0);
+  ok(C.books.unitById('r-leitura').skills.indexOf('leitura-fa-grupo') >= 0);
+});
 test('Nota na pauta: posição certa nas duas claves', function () {
   var D = C.drills;
   eq(D.staffPos('sol', { l: 4, oct: 4 }), 2);   /* Sol4 na 2ª linha */

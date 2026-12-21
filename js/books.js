@@ -135,7 +135,7 @@
   var UNITS = [
     /* ---------- Altura: fundamentos (Med) ---------- */
     U('a-pauta', 'altura', 'Notas, pauta e claves de Sol e Fá', [R('med', 'II', 0, 1), R('med', 'III', 0, 1), R('chediak', 'I.VI', 'I.VIII')],
-      ['nota-sol', 'nota-fa'], MED_EX, 'No baixo, leia as notas na clave de Fá antes de tocar; no violão, na clave de Sol.'),
+      ['nota-sol', 'nota-fa', 'leitura-sol-grupo', 'leitura-fa-grupo'], MED_EX, 'No baixo, leia as notas na clave de Fá antes de tocar; no violão, na clave de Sol.'),
     U('a-semitom', 'altura', 'Semitom, tom, alterações e enarmonia', [R('med', 'V', 0, 1), R('med', 'XIV', 0, 1), R('chediak', 'I.XIX', 'I.XX')],
       ['semitom', 'enarmonia'], MED_EX, 'Encontre no braço do violão e do baixo os pares enarmônicos: Fá♯ e Sol♭, Dó♯ e Ré♭.'),
     U('a-intervalos', 'altura', 'Intervalos justos, maiores e menores', [R('med', 'X', 0, 1), R('chediak', 'I.XXVI'), R('guest', 'preliminares-a')],
@@ -200,7 +200,7 @@
     U('r-dinamica', 'ritmo', 'Dinâmica, expressão e abreviaturas', [R('med', 'XXXIII', 0, 1), R('med', 'XXXIV', 0, 1), R('med', 'XXXVI')],
       ['dinamica'], MED_EX, 'Toque uma frase em pp, mf e ff e grave as três.'),
     U('r-leitura', 'ritmo', 'Leitura contínua nas duas claves', [R('med', 'III', 0, 1)],
-      ['nota-sol', 'nota-fa', 'valores'], '', 'Leia uma linha nova por dia, alternando violão (Sol) e baixo (Fá).'),
+      ['leitura-sol-grupo', 'leitura-fa-grupo', 'nota-sol', 'nota-fa', 'valores'], '', 'Leia uma linha nova por dia, alternando violão (Sol) e baixo (Fá).'),
 
     /* ---------- Consulta (leitura leve, sem prova) ---------- */
     U('c-som', 'consulta', 'Características da música e do som', [R('med', 'I', 0, 1), R('chediak', 'I.I', 'I.III')], []),

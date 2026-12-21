@@ -441,17 +441,23 @@
     return null;
   }
   function staffSvg(sf) {
-    var p = DR.staffPos(sf.clef, sf), y = function (pos) { return 110 - pos * 7; };
+    var notes = sf.notes || [{ l: sf.l, a: sf.a, oct: sf.oct }];
+    var many = notes.length > 1;
+    var W = many ? 320 : 240, y = function (pos) { return 110 - pos * 7; };
     var lines = '';
-    for (var i = 0; i < 5; i++) lines += '<line x1="10" x2="230" y1="' + y(i * 2) + '" y2="' + y(i * 2) + '"/>';
-    var ledger = '';
-    for (var lp = -2; lp >= p; lp -= 2) ledger += '<line class="ledger" x1="128" x2="162" y1="' + y(lp) + '" y2="' + y(lp) + '"/>';
-    for (var hp = 10; hp <= p; hp += 2) ledger += '<line class="ledger" x1="128" x2="162" y1="' + y(hp) + '" y2="' + y(hp) + '"/>';
+    for (var i = 0; i < 5; i++) lines += '<line x1="10" x2="' + (W - 10) + '" y1="' + y(i * 2) + '" y2="' + y(i * 2) + '"/>';
+    var heads = '';
+    notes.forEach(function (n, k) {
+      var p = DR.staffPos(sf.clef, n), cx = many ? 112 + k * 52 : 145;
+      for (var lp = -2; lp >= p; lp -= 2) heads += '<line class="ledger" x1="' + (cx - 17) + '" x2="' + (cx + 17) + '" y1="' + y(lp) + '" y2="' + y(lp) + '"/>';
+      for (var hp = 10; hp <= p; hp += 2) heads += '<line class="ledger" x1="' + (cx - 17) + '" x2="' + (cx + 17) + '" y1="' + y(hp) + '" y2="' + y(hp) + '"/>';
+      heads += '<ellipse cx="' + cx + '" cy="' + y(p) + '" rx="8.5" ry="6.2" transform="rotate(-20 ' + cx + ' ' + y(p) + ')"/>';
+    });
     var clef = sf.clef === 'sol'
       ? '<text class="clef" x="14" y="' + (y(2) + 16) + '" font-size="66">𝄞</text>'
       : '<text class="clef" x="16" y="' + (y(6) + 13) + '" font-size="44">𝄢</text>';
-    return '<svg class="staff-svg" viewBox="0 0 240 150" role="img" aria-label="Nota na clave de ' + (sf.clef === 'sol' ? 'Sol' : 'Fá') + '">' +
-      lines + clef + ledger + '<ellipse cx="145" cy="' + y(p) + '" rx="8.5" ry="6.2" transform="rotate(-20 145 ' + y(p) + ')"/></svg>' +
+    return '<svg class="staff-svg' + (many ? ' wide' : '') + '" viewBox="0 0 ' + W + ' 150" role="img" aria-label="' + (many ? notes.length + ' notas' : 'Nota') + ' na clave de ' + (sf.clef === 'sol' ? 'Sol' : 'Fá') + '">' +
+      lines + clef + heads + '</svg>' +
       '<p class="muted small center">Clave de ' + (sf.clef === 'sol' ? 'Sol' : 'Fá') + '</p>';
   }
   function viewTreino(arg) {
