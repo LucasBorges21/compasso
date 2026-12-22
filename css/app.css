@@ -836,3 +836,21 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); backgro
 .fl-note { font-size: 20px; }
 .emb-lab { font-size: 13px; }
 .kb-label { font-size: 12px; }
+
+/* ---------- Percepção ---------- */
+.hear { display: flex; justify-content: center; margin: 4px 0 6px; }
+.hear-btn { gap: 8px; min-height: 52px; padding: 12px 22px; border-radius: 999px; font-size: 1.02rem; }
+.hear-btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+.ear-kb { position: relative; height: 150px; margin: 8px 0 6px; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+.ek-w, .ek-b { position: absolute; top: 0; padding: 0; cursor: pointer; border-radius: 0 0 8px 8px; }
+.ek-w { height: 100%; background: #fff; border: 1px solid #9aa5a4; display: flex; align-items: flex-end; justify-content: center; }
+.ek-w span { font-size: 0.78rem; color: #4b5857; padding-bottom: 8px; font-weight: 700; }
+.ek-b { height: 60%; background: #1c2626; border: 1px solid #000; z-index: 1; }
+.ek-w:active { background: var(--accent-soft); }
+.ek-b:active { background: var(--band); }
+.ear-kb.done .ek-w, .ear-kb.done .ek-b { cursor: default; opacity: 0.6; }
+.ek-entry { margin: 8px 0; }
+.ek-b { display: flex; align-items: flex-end; justify-content: center; }
+.ek-b span { color: #fff; font-size: 0.68rem; font-weight: 700; padding-bottom: 6px; }
+.banner + .hero-panel { margin-top: 0; border-radius: var(--r-xl); }
+@media (max-width: 899px) { .banner + .hero-panel { padding-top: 22px; } }

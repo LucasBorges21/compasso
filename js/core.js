@@ -115,7 +115,7 @@
   function theoryDefaults(today) {
     return {
       startedAt: today,
-      current: { altura: B().unitsOf('altura')[0].id, ritmo: B().unitsOf('ritmo')[0].id, consulta: B().unitsOf('consulta')[0].id },
+      current: { altura: B().unitsOf('altura')[0].id, ritmo: B().unitsOf('ritmo')[0].id, consulta: B().unitsOf('consulta')[0].id, ouvido: B().unitsOf('ouvido')[0].id },
       units: {}, weeks: {}, placement: null, pageFixes: {}
     };
   }
@@ -130,28 +130,30 @@
     for (var i = start; i < list.length; i++) if (!isDone(state, list[i].id)) return list[i].id;
     if (track === 'consulta') return list[start % list.length] ? list[start % list.length].id : list[0].id;
     if (track === 'ritmo') return list[list.length - 1].id;   /* a leitura contínua nunca acaba */
+    if (track === 'ouvido') return list[list.length - 1].id;  /* o ditado continua como treino permanente */
     return null;                                              /* trilha de altura concluída */
   }
   /* Unidades da semana de `date`. Fixa a semana na primeira consulta, se ela já começou. */
   function weekUnits(state, date, today) {
     var th = state.theory, m = monday(date), B_ = B();
     function out(ids) {
-      return { altura: ids.altura ? B_.unitById(ids.altura) : null, ritmo: ids.ritmo ? B_.unitById(ids.ritmo) : null, consulta: ids.consulta ? B_.unitById(ids.consulta) : null };
+      return { altura: ids.altura ? B_.unitById(ids.altura) : null, ritmo: ids.ritmo ? B_.unitById(ids.ritmo) : null, consulta: ids.consulta ? B_.unitById(ids.consulta) : null, ouvido: ids.ouvido ? B_.unitById(ids.ouvido) : null };
     }
     if (m < monday(th.startedAt)) return out({});
     var thisWeek = monday(today || todayISO());
     if (m > thisWeek) return out(th.current);
     /* Só a semana atual é fixada; semanas passadas não abertas mostram a trilha de agora, sem gravar nada. */
     if (!th.weeks[m] && m < thisWeek) return out(th.current);
+    if (th.weeks[m] && !th.weeks[m].ouvido && m === thisWeek) th.weeks[m].ouvido = th.current.ouvido;   /* semana fixada antes da trilha de percepção */
     if (!th.weeks[m]) {
-      th.weeks[m] = { altura: th.current.altura, ritmo: th.current.ritmo, consulta: th.current.consulta };
+      th.weeks[m] = { altura: th.current.altura, ritmo: th.current.ritmo, consulta: th.current.consulta, ouvido: th.current.ouvido };
       th.current.consulta = nextUnit(state, 'consulta', th.current.consulta);
     }
     return out(th.weeks[m]);
   }
   function startNextUnit(state, track, date) {
     var m = monday(date), th = state.theory;
-    th.weeks[m] = th.weeks[m] || { altura: th.current.altura, ritmo: th.current.ritmo, consulta: th.current.consulta };
+    th.weeks[m] = th.weeks[m] || { altura: th.current.altura, ritmo: th.current.ritmo, consulta: th.current.consulta, ouvido: th.current.ouvido };
     th.weeks[m][track] = th.current[track];
   }
   function setCurrentUnit(state, track, unitId, date) {
@@ -193,13 +195,14 @@
       order = order.slice(0, SESSION_SIZE[kind]);
       qs = order.map(function (sk) { return questionFrom(unit, sk, rng, seen); });
       for (var i = qs.length - 1; i > 0; i--) { var j = Math.floor(rng() * (i + 1)); var t = qs[i]; qs[i] = qs[j]; qs[j] = t; }
-    } else if (kind === 'revisao') {
+    } else if (kind === 'revisao' || kind === 'revisao-ouvido') {
+      var ear = kind === 'revisao-ouvido';
       var wk = weekUnits(state, today, today);
-      var cur = wk.altura || B_.unitById(state.theory.current.ritmo);
+      var cur = ear ? (wk.ouvido || B_.unitById(state.theory.current.ouvido)) : (wk.altura || B_.unitById(state.theory.current.ritmo));
       for (var a = 0; a < 5; a++) qs.push(questionFrom(cur, null, rng, seen));
       var stats = skillStats(state, today, 30);
       var pool = [];
-      ['altura', 'ritmo'].forEach(function (track) {
+      (ear ? ['ouvido'] : ['altura', 'ritmo']).forEach(function (track) {
         var list = B_.unitsOf(track), curIdx = list.map(function (u) { return u.id; }).indexOf(state.theory.current[track]);
         list.forEach(function (u, idx) {
           if (u.id === cur.id || !u.skills.length) return;
@@ -209,7 +212,7 @@
           pool.push({ unit: u, weight: 1 + 3 * (total ? wrong / total : 0.3) });
         });
       });
-      if (!pool.length) pool = [{ unit: cur, weight: 1 }, { unit: wk.ritmo || cur, weight: 1 }];
+      if (!pool.length) pool = ear ? [{ unit: cur, weight: 1 }] : [{ unit: cur, weight: 1 }, { unit: wk.ritmo || cur, weight: 1 }];
       var sum = pool.reduce(function (s, p) { return s + p.weight; }, 0);
       while (qs.length < SESSION_SIZE.revisao) {
         var r = rng() * sum, k = 0;
@@ -289,7 +292,7 @@
       instrumentos: ['violao', 'baixo', 'flauta'].concat(versionFor(state, today).keyboard ? ['teclado'] : []),
       metaDiariaMin: state.settings.goal, sessaoPlanejadaMin: versionFor(state, today).level,
       teoria: {
-        atual: { altura: unitInfo(state, wk.altura || B_.unitById(th.current.altura)), ritmo: unitInfo(state, wk.ritmo || B_.unitById(th.current.ritmo)) },
+        atual: { altura: unitInfo(state, wk.altura || B_.unitById(th.current.altura)), ritmo: unitInfo(state, wk.ritmo || B_.unitById(th.current.ritmo)), percepcao: unitInfo(state, wk.ouvido || B_.unitById(th.current.ouvido)) },
         dominadas: byStatus('dominada'), dispensadas: byStatus('dispensada'), acertoPorTipo: acerto,
         livros: Object.keys(B_.SOURCES).map(function (k) { var s = B_.SOURCES[k]; return s.author + ', ' + s.title + (s.volume ? ', ' + s.volume : '') + ' (' + s.edition + ')'; })
       },
@@ -621,6 +624,7 @@
     var td = theoryDefaults(s.theory.startedAt || todayISO());
     Object.keys(td).forEach(function (k) { if (s.theory[k] === undefined) s.theory[k] = td[k]; });
     if (!Array.isArray(s.drills)) s.drills = [];
+    if (s.theory.current && !s.theory.current.ouvido) s.theory.current.ouvido = td.current.ouvido;
     var base = createState(s.settings && s.settings.startDate);
     Object.keys(base).forEach(function (k) { if (s[k] === undefined) s[k] = base[k]; });
     Object.keys(base.settings).forEach(function (k) { if (s.settings[k] === undefined) s.settings[k] = base.settings[k]; });

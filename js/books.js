@@ -202,6 +202,25 @@
     U('r-leitura', 'ritmo', 'Leitura contínua nas duas claves', [R('med', 'III', 0, 1)],
       ['leitura-sol-grupo', 'leitura-fa-grupo', 'nota-sol', 'nota-fa', 'valores'], '', 'Leia uma linha nova por dia, alternando violão (Sol) e baixo (Fá).'),
 
+    /* ---------- Percepção (treino de ouvido, com fone) ---------- */
+    U('o-altura', 'ouvido', 'Altura e contorno da melodia', [], ['ouvido-altura', 'ouvido-contorno'], '', 'Imagine a melodia e confira no violão: sobe, desce ou repete.'),
+    U('o-int-1', 'ouvido', 'Intervalos: 3ª maior, 5ª e oitava', [R('med', 'X')], ['ouvido-int-1'], '', 'Toque os três intervalos no violão a partir de várias notas.'),
+    U('o-int-2', 'ouvido', 'Intervalos: 2ª maior, 3ª menor e 4ª', [R('med', 'X')], ['ouvido-int-2'], '', 'Associe cada intervalo a uma música que você conhece.'),
+    U('o-int-3', 'ouvido', 'Todos os intervalos, subindo e descendo', [R('med', 'X'), R('med', 'XI')], ['ouvido-int-3'], '', 'Ao ouvir uma melodia, tente nomear os saltos.'),
+    U('o-int-harm', 'ouvido', 'Intervalos harmônicos (notas juntas)', [R('med', 'XVII')], ['ouvido-int-harm'], '', 'Toque duas cordas juntas e diga o intervalo antes de conferir.'),
+    U('o-acordes-1', 'ouvido', 'Acorde maior ou menor', [R('med', 'XL')], ['ouvido-acorde-1'], '', 'Numa música do repertório, diga se cada acorde é maior ou menor.'),
+    U('o-acordes-2', 'ouvido', 'Tríades: maior, menor, diminuta e aumentada', [R('med', 'XL'), R('med', 'XLI')], ['ouvido-acorde-2'], '', 'Toque as quatro tríades sobre a mesma fundamental e compare.'),
+    U('o-tetrades', 'ouvido', 'Tétrades: 7M, 7, m7 e m7(b5)', [R('med', 'LI'), R('chediak', 'II.III')], ['ouvido-tetrade'], '', 'Toque o campo harmônico em tétrades ouvindo a cor de cada acorde.'),
+    U('o-inversoes', 'ouvido', 'Inversões de tríades', [R('med', 'XLII')], ['ouvido-inversao'], '', 'Toque I, IV e V nas três posições e ouça o baixo.'),
+    U('o-escalas-1', 'ouvido', 'Escala maior ou menor', [R('med', 'XVIII'), R('med', 'XXI')], ['ouvido-escala-1'], '', 'Toque Dó maior e Dó menor seguidas.'),
+    U('o-escalas-2', 'ouvido', 'Escalas maior e menores', [R('med', 'XXI'), R('med', 'XXIII')], ['ouvido-escala-2'], '', 'Toque Lá menor nas três formas.'),
+    U('o-modos', 'ouvido', 'Modos: dórico, frígio, lídio e mixolídio', [R('med', 'XXVI'), R('chediak', 'V.I')], ['ouvido-modos'], '', 'Improvise sobre um acorde fixo trocando o modo.'),
+    U('o-graus-1', 'ouvido', 'Graus na tonalidade: 1, 3 e 5', [R('med', 'XV')], ['ouvido-grau-1'], '', 'Numa melodia conhecida, encontre a tônica e a quinta.'),
+    U('o-graus-2', 'ouvido', 'Todos os graus na tonalidade', [R('med', 'XV')], ['ouvido-grau-2'], '', 'Imagine a escala a partir da tônica até a nota ouvida e confira no instrumento.'),
+    U('o-prog-1', 'ouvido', 'Progressões: I-IV-V-I, I-V-I, II-V-I e I-VI-IV-V', [R('chediak', 'II.VIII'), R('guest', 'tom-maior')], ['ouvido-prog-1'], '', 'Tire de ouvido a progressão de uma música simples.'),
+    U('o-prog-2', 'ouvido', 'Grau de cada acorde numa progressão', [R('chediak', 'IV.II')], ['ouvido-prog-2'], '', 'Ouça uma música da parte IV do Chediak e diga os graus antes de conferir.'),
+    U('o-ditado', 'ouvido', 'Ditado melódico de 4 notas', [], ['ouvido-ditado'], '', 'Tire uma frase curta de uma música e escreva no Caderno.'),
+
     /* ---------- Consulta (leitura leve, sem prova) ---------- */
     U('c-som', 'consulta', 'Características da música e do som', [R('med', 'I', 0, 1), R('chediak', 'I.I', 'I.III')], []),
     U('c-claves-do', 'consulta', 'Claves de Dó', [R('med', 'IX', 0, 1)], []),

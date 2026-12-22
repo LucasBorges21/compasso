@@ -743,7 +743,10 @@
   }
 
   /* Identidade de uma questão: o mesmo enunciado, pauta e resposta contam como repetição. */
-  function signature(q) { return q.skill + '|' + q.prompt + '|' + (q.staff ? JSON.stringify(q.staff) : '') + '|' + q.answer; }
+  function signature(q) {
+    var heard = q.audio ? q.audio.map(function (e) { return e.notes.join('.') + '@' + e.at; }).join(' ') : '';
+    return q.skill + '|' + q.prompt + '|' + (q.staff ? JSON.stringify(q.staff) : '') + '|' + heard + '|' + q.answer;
+  }
 
   C.drills = { SKILLS: SKILLS, makeQuestion: makeQuestion, staffPos: staffPos, staffPosText: staffPosText, signature: signature };
 })(typeof window !== 'undefined' ? window : globalThis);

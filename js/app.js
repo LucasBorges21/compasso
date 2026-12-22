@@ -246,6 +246,7 @@
     else if (r.name === 'treino') html = viewTreino(r.arg);
     else html = viewDay(today());
     view.innerHTML = accountBanner() + html;
+    if (r.name === 'treino') setTimeout(autoPlay, 60);
     var auto = view.querySelector('[data-autofocus]');
     if (auto) auto.focus();
   }
@@ -345,7 +346,7 @@
     return m ? m[0] : t;
   }
   function summaryOf(b, date) {
-    if (b.theory) return b.theory.track === 'revisao' ? 'Revisão espaçada no app, com 15 questões.' : 'Unidade da semana, com leitura no livro e treino no app.';
+    if (b.theory) return { revisao: 'Revisão espaçada no app, com 15 questões.', 'revisao-ouvido': 'Revisão de percepção no app, com fone.', ouvido: 'Treino de ouvido no app, com fone.' }[b.theory.track] || 'Unidade da semana, com leitura no livro e treino no app.';
     var gd = GD.guideFor(b, K.themeFor(state, date));
     return gd ? gd.goal : firstSentence(b.how);
   }
@@ -366,6 +367,7 @@
     if (!role || block.ownHow) return null;
     var w = weekUnitsFor(date);
     if (role === 'revisao') return (w.altura || w.ritmo) ? { role: role, track: 'revisao', unit: w.altura || w.ritmo } : null;
+    if (role === 'ouvido-revisao') return w.ouvido ? { role: role, track: 'revisao-ouvido', unit: w.ouvido } : null;
     var track = role.split('-')[0];
     return w[track] ? { role: role, track: track, unit: w[track] } : null;
   }
@@ -375,7 +377,8 @@
     var th = theoryOf(block, date);
     if (!th) return block;
     var b = K.clone(block);
-    b.title = th.track === 'altura' ? 'Teoria: ' + th.unit.title : th.track === 'ritmo' ? 'Ritmo: ' + th.unit.title : 'Revisão de teoria';
+    b.title = { altura: 'Teoria: ', ritmo: 'Ritmo: ', ouvido: 'Ouvido: ' }[th.track] ? { altura: 'Teoria: ', ritmo: 'Ritmo: ', ouvido: 'Ouvido: ' }[th.track] + th.unit.title
+      : th.track === 'revisao-ouvido' ? 'Revisão de percepção' : 'Revisão de teoria';
     b.theory = th;
     return b;
   }
@@ -401,11 +404,12 @@
   }
   function theoryGuideHtml(b, date) {
     var th = b.theory, u = th.unit, isToday = date === today();
-    if (th.track === 'revisao') {
-      var lr = lastAttempt(null, 'revisao');
-      return '<div class="guide"><p class="goal">Revisão espaçada: 15 questões, 5 da unidade da semana e 10 das unidades anteriores, com mais peso no que você tem errado.</p>' +
+    if (th.track === 'revisao' || th.track === 'revisao-ouvido') {
+      var earRev = th.track === 'revisao-ouvido';
+      var lr = lastAttempt(null, earRev ? 'revisao-ouvido' : 'revisao');
+      return '<div class="guide"><p class="goal">' + (earRev ? 'Revisão de percepção, com fone: ' : 'Revisão espaçada: ') + '15 questões, 5 da unidade da semana e 10 das unidades anteriores, com mais peso no que você tem errado.</p>' +
         (lr ? '<p class="muted small">Última revisão: ' + lr.right + ' de ' + lr.total + ', em ' + K.shortDate(lr.date) + '.</p>' : '') +
-        '<div class="actions"><a class="btn primary" href="#treino-revisao">Começar a revisão</a></div></div>';
+        '<div class="actions"><a class="btn primary" href="#treino-' + (earRev ? 'revisao-ouvido' : 'revisao') + '">Começar a revisão</a></div></div>';
     }
     var mains = u.refs.filter(function (r) { return r.main; }).map(function (r) { return BK.refLabel(r, state.theory.pageFixes); });
     var comps = u.refs.filter(function (r) { return !r.main; }).map(function (r) { return BK.refLabel(r, state.theory.pageFixes); });
@@ -413,13 +417,16 @@
     var LIVRO = (u.bookExercises || 'Releia o trecho principal e toque os exemplos.') + (comps.length ? ' Leitura complementar: ' + comps.join('; ') + '.' : '');
     var TREINO = 'Treine no app: 12 questões com correção na hora. Repita até errar pouco.';
     var PROVA = 'Faça a prova da unidade: 15 questões. Com 14 acertos ou mais (90%), a unidade está dominada e a próxima entra na semana seguinte.';
+    var FONE = 'Ponha o fone. Cada questão toca sozinha; use “Ouvir de novo” quantas vezes precisar.';
     var steps = { 'altura-ler': [[8, LER], [7, TREINO]], 'altura-livro': [[8, LIVRO], [7, TREINO]], 'altura-prova': [[6, TREINO], [9, PROVA]],
-      'ritmo-ler': [[8, LER], [7, TREINO]], 'ritmo-livro': [[7, LIVRO], [8, PROVA]] }[th.role];
+      'ritmo-ler': [[8, LER], [7, TREINO]], 'ritmo-livro': [[7, LIVRO], [8, PROVA]],
+      'ouvido-treino': [[1, FONE], [9, 'Treine no app: 12 questões de ouvido. Antes de responder, imagine o som na cabeça.']],
+      'ouvido-prova': [[3, 'Aqueça com um treino curto.'], [7, 'Faça a prova de percepção: 15 questões. Com 14 acertos, a unidade está dominada e a próxima entra na semana seguinte.']] }[th.role];
     var mins = GD.distribute(steps.map(function (x) { return x[0]; }), Math.max(steps.length, b.minutes));
     var st = state.theory.units[u.id];
     var la = lastAttempt(u.id);
     var cur = state.theory.current[th.track];
-    var h = '<div class="guide"><p class="goal">Unidade da semana: <strong>' + esc(u.title) + '</strong>.</p>' + refsHtml(u) +
+    var h = '<div class="guide"><p class="goal">Unidade da semana: <strong>' + esc(u.title) + '</strong>.</p>' + (u.refs.length ? (th.track === 'ouvido' ? '<p class="muted small">Para entender o que você está ouvindo:</p>' : '') + refsHtml(u) : '') +
       '<ol class="steps">' + steps.map(function (s, i) { return '<li><span class="st-min">' + mins[i] + ' min</span><span>' + esc(s[1]) + '</span></li>'; }).join('') + '</ol>' +
       (u.apply ? '<p class="check"><strong>No instrumento.</strong> ' + esc(u.apply) + '</p>' : '') +
       (la ? '<p class="muted small">Último ' + (la.kind === 'prova' ? 'resultado na prova' : 'treino') + ': ' + la.right + ' de ' + la.total + ', em ' + fmtMs(la.ms) + '.</p>' : '');
@@ -427,16 +434,16 @@
       h += '<p class="mastered">Unidade dominada em ' + K.shortDate(st.date) + '.</p>';
       if (isToday && cur && cur !== u.id) h += '<div class="actions"><button class="btn primary" data-act="start-next" data-id="' + th.track + '">Começar agora: ' + esc(BK.unitById(cur).title) + '</button></div>';
     }
-    var provaDay = th.role === 'altura-prova' || th.role === 'ritmo-livro';
+    var provaDay = th.role === 'altura-prova' || th.role === 'ritmo-livro' || th.role === 'ouvido-prova';
     h += '<div class="actions"><a class="btn' + (provaDay ? '' : ' primary') + '" href="#treino-treino-' + esc(u.id) + '">Treinar</a>' +
       '<a class="btn' + (provaDay ? ' primary' : '') + '" href="#treino-prova-' + esc(u.id) + '">Fazer a prova</a></div>';
     return h + '</div>';
   }
 
   /* ---------- Tela de treino ---------- */
-  var KIND_TITLE = { treino: 'Treino', prova: 'Prova da unidade', revisao: 'Revisão de teoria', nivelamento: 'Teste de nivelamento' };
+  var KIND_TITLE = { treino: 'Treino', prova: 'Prova da unidade', revisao: 'Revisão de teoria', 'revisao-ouvido': 'Revisão de percepção', nivelamento: 'Teste de nivelamento' };
   function parseTreino(arg) {
-    if (arg === 'nivelamento' || arg === 'revisao') return { kind: arg, unitId: null };
+    if (arg === 'nivelamento' || arg === 'revisao' || arg === 'revisao-ouvido') return { kind: arg, unitId: null };
     var m = String(arg || '').match(/^(treino|prova)-(.+)$/);
     if (m && BK.unitById(m[2]) && BK.unitById(m[2]).skills.length) return { kind: m[1], unitId: m[2] };
     return null;
@@ -467,7 +474,7 @@
     var key = location.hash;
     if (!ui.session || ui.session.key !== key) {
       var sess = K.buildSession(state, p.kind, p.unitId, today());
-      ui.session = { key: key, kind: p.kind, unitId: p.unitId, questions: sess.questions, i: 0, answers: [], chosen: null, start: Date.now(), result: null };
+      ui.session = { key: key, kind: p.kind, unitId: p.unitId, questions: sess.questions, i: 0, answers: [], chosen: null, start: Date.now(), result: null, entry: [], played: -1 };
     }
     var se = ui.session, unit = se.unitId ? BK.unitById(se.unitId) : null;
     var title = KIND_TITLE[se.kind] + (unit ? ': ' + unit.title : '');
@@ -476,7 +483,11 @@
     var h = '<header class="page-head hero-panel"><a class="link" href="#hoje">‹ Sair</a><h1 class="drill-title">' + esc(title) + '</h1>' +
       '<div class="q-progress" aria-label="Questão ' + (se.i + 1) + ' de ' + n + '"><span style="width:' + ((se.i) / n * 100).toFixed(1) + '%"></span></div>' +
       '<p class="muted small">Questão ' + (se.i + 1) + ' de ' + n + (se.kind === 'prova' ? '. Para dominar: 14 acertos.' : '') + '</p></header>';
-    h += '<section class="drill">' + (q.staff ? staffSvg(q.staff) : '') + '<p class="q-prompt">' + esc(q.prompt) + '</p><div class="q-options">';
+    h += '<section class="drill">' + (q.staff ? staffSvg(q.staff) : '') +
+      (q.audio ? '<div class="hear"><button class="btn hear-btn" data-act="hear"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9zM16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/></svg>Ouvir de novo</button></div>' : '') +
+      '<p class="q-prompt">' + esc(q.prompt) + '</p>';
+    if (q.input === 'keyboard') return h + keyboardAnswer(se, q, n) + '</section>';
+    h += '<div class="q-options">';
     q.options.forEach(function (o, i) {
       var cls = 'q-opt';
       if (se.chosen !== null) {
@@ -493,10 +504,35 @@
     }
     return h + '</section>';
   }
+  /* Ditado: teclado na tela, a resposta é a sequência tocada. */
+  var PT12 = ['Dó', 'Dó♯', 'Ré', 'Mi♭', 'Mi', 'Fá', 'Fá♯', 'Sol', 'Lá♭', 'Lá', 'Si♭', 'Si'];
+  function keyboardAnswer(se, q, n) {
+    var lo = q.keyRange[0], hi = q.keyRange[1], whites = [], blacks = [], BL = { 1: 1, 3: 1, 6: 1, 8: 1, 10: 1 };
+    for (var m = lo; m <= hi; m++) (BL[m % 12] ? blacks : whites).push(m);
+    var ww = 100 / whites.length, done = se.chosen !== null;
+    var h = '<div class="ear-kb' + (done ? ' done' : '') + '" role="group" aria-label="Teclado de resposta">';
+    whites.forEach(function (m, i) {
+      h += '<button class="ek-w" style="left:' + (i * ww).toFixed(3) + '%;width:' + ww.toFixed(3) + '%" data-act="key-tap" data-id="' + m + '"' + (done ? ' disabled' : '') + '><span>' + C.ear.nameIn(m, q.key) + '</span></button>';
+    });
+    blacks.forEach(function (m) {
+      var left = whites.indexOf(m - 1);
+      var inKey = T.majorScale(q.key).some(function (n) { return T.pc(n) === m % 12; });
+      h += '<button class="ek-b" style="left:' + ((left + 0.68) * ww).toFixed(3) + '%;width:' + (ww * 0.64).toFixed(3) + '%" data-act="key-tap" data-id="' + m + '"' + (done ? ' disabled' : '') + ' aria-label="' + esc(C.ear.nameIn(m, q.key)) + '">' +
+        (inKey ? '<span>' + esc(C.ear.nameIn(m, q.key)) + '</span>' : '') + '</button>';
+    });
+    h += '</div>';
+    var names = function (seq) { return seq.map(function (m) { return C.ear.nameIn(m, q.key); }).join(', '); };
+    h += '<p class="ek-entry">' + (se.entry.length ? 'Sua resposta: <strong>' + esc(names(se.entry)) + '</strong>' : 'Toque ' + q.answerSeq.length + ' notas, começando pela tônica.') +
+      ' <span class="muted">(' + se.entry.length + ' de ' + q.answerSeq.length + ')</span></p>';
+    if (!done) return h + (se.entry.length ? '<div class="actions"><button class="btn small" data-act="key-undo">Apagar a última</button></div>' : '');
+    var okA = se.answers[se.i];
+    return h + '<div class="q-feedback ' + (okA ? 'ok' : 'no') + '"><p><strong>' + (okA ? 'Certo.' : 'A melodia era ' + esc(names(q.answerSeq)) + '.') + '</strong> ' + (okA ? '' : 'Compare nota a nota e ouça de novo.') + '</p>' +
+      '<button class="btn primary" data-act="next-q" data-autofocus>' + (se.i < n - 1 ? 'Próxima' : 'Ver resultado') + '</button></div>';
+  }
   /* Bloco de teoria de hoje que corresponde ao treino, para somar os minutos. */
   function todaysTheoryBlock(se, unit) {
     var t = today();
-    var want = se.kind === 'revisao' ? 'revisao' : se.kind === 'nivelamento' ? 'altura' : unit.track;
+    var want = se.kind === 'revisao' ? 'revisao' : se.kind === 'revisao-ouvido' ? 'revisao-ouvido' : se.kind === 'nivelamento' ? 'altura' : unit.track;
     return K.planFor(state, t).map(function (b) { return withTheory(b, t); }).filter(function (b) { return b.theory && b.theory.track === want; })[0] || null;
   }
   function treinoResult(se, unit, title) {
@@ -575,8 +611,64 @@
     if (audio.state === 'suspended') audio.resume();
     return audio;
   }
+  /* ---------- Piano gravado (Salamander Grand Piano, CC BY 3.0) ----------
+     17 amostras de Dó2 a Dó6, uma a cada 3 semitons; as notas do meio ajustam a velocidade. */
+  var PIANO = {}, pianoLoading = null, voices = [];
+  var SAMPLE_NAMES = { 0: 'C', 3: 'Ds', 6: 'Fs', 9: 'A' };
+  function loadPiano() {
+    if (pianoLoading) return pianoLoading;
+    var a = audioCtx();
+    if (!a || !window.fetch) return (pianoLoading = Promise.resolve(false));
+    var jobs = [];
+    for (var m = 36; m <= 84; m += 3) {
+      (function (midi) {
+        var file = 'audio/piano/' + SAMPLE_NAMES[midi % 12] + (Math.floor(midi / 12) - 1) + '.mp3';
+        jobs.push(fetch(file).then(function (r) { if (!r.ok) throw new Error(file); return r.arrayBuffer(); })
+          .then(function (buf) { return new Promise(function (res, rej) { a.decodeAudioData(buf, res, rej); }); })
+          .then(function (ab) { PIANO[midi] = ab; }));
+      })(m);
+    }
+    pianoLoading = Promise.all(jobs).then(function () { return true; }, function (e) { console.warn('Piano indisponível, usando som sintetizado', e); return false; });
+    return pianoLoading;
+  }
+  function playPiano(midi, when, dur, vol) {
+    var a = audioCtx();
+    if (!a) return;
+    var base = Math.max(36, Math.min(84, Math.round((midi - 36) / 3) * 3 + 36)), buf = PIANO[base];
+    if (!buf) { playSound({ midi: midi, dur: dur, kind: 'synth-piano', vol: vol, delay: Math.max(0, when - a.currentTime) }); return; }
+    var src = a.createBufferSource(), gn = a.createGain();
+    src.buffer = buf; src.playbackRate.value = Math.pow(2, (midi - base) / 12);
+    src.connect(gn); gn.connect(a.destination);
+    var v = (vol == null ? 0.8 : vol);
+    gn.gain.setValueAtTime(v, when);
+    gn.gain.setValueAtTime(v, when + dur);
+    gn.gain.exponentialRampToValueAtTime(0.0001, when + dur + 0.35);
+    src.start(when); src.stop(when + dur + 0.4);
+    voices.push(src);
+  }
+  function stopVoices() { voices.forEach(function (v) { try { v.stop(); } catch (e) { /* já parou */ } }); voices = []; }
+  /* Toca os eventos de uma questão de ouvido. */
+  function playQuestion(q) {
+    if (!q || !q.audio) return;
+    loadPiano().then(function () {
+      var a = audioCtx();
+      if (!a) return;
+      stopVoices();
+      var t0 = a.currentTime + 0.08;
+      q.audio.forEach(function (e) { e.notes.forEach(function (m) { playPiano(m, t0 + e.at, e.dur, e.notes.length > 2 ? 0.55 : 0.8); }); });
+    });
+  }
+  function autoPlay() {
+    var se = ui.session;
+    if (!se || se.result || route().name !== 'treino') return;
+    var q = se.questions[se.i];
+    if (q && q.audio && se.played !== se.i && se.chosen === null) { se.played = se.i; playQuestion(q); }
+  }
+
   /* Sintetizador simples: corda dedilhada, piano, flauta e clique de metrônomo. */
   function playSound(sn) {
+    if (sn.kind === 'piano' && Object.keys(PIANO).length) { var ac0 = audioCtx(); if (ac0) playPiano(sn.midi, ac0.currentTime + (sn.delay || 0), sn.dur || 0.6, sn.vol); return; }
+    if (sn.kind === 'synth-piano') sn = { midi: sn.midi, dur: sn.dur, kind: 'piano', vol: sn.vol, delay: sn.delay };
     var a = audioCtx();
     if (!a) return;
     var t = a.currentTime + (sn.delay || 0), vol = (sn.vol == null ? 0.7 : sn.vol) * 0.22, dur = sn.dur || 0.6;
@@ -887,7 +979,7 @@
     var st = state.theory.units[id], cur = state.theory.current;
     if (st && st.status === 'dominada') return '<span class="chip-st st-done">dominada</span>';
     if (st && st.status === 'dispensada') return '<span class="chip-st st-skip">dispensada</span>';
-    if (cur.altura === id || cur.ritmo === id) return '<span class="chip-st st-cur">atual</span>';
+    if (cur.altura === id || cur.ritmo === id || cur.ouvido === id) return '<span class="chip-st st-cur">atual</span>';
     return '';
   }
   function weekTheoryHtml(mon) {
@@ -900,7 +992,7 @@
         '<span class="muted small">' + u.refs.filter(function (r) { return r.main; }).map(function (r) { return esc(BK.refLabel(r, state.theory.pageFixes)); }).join('; ') + '</span></li>';
     }
     return '<section class="slot"><div class="slot-head"><h2>Teoria da semana</h2><span class="muted">' + att.length + ' treino' + (att.length === 1 ? '' : 's') + '</span></div>' +
-      '<ul class="week-units">' + row('Teoria e harmonia', w.altura) + row('Ritmo', w.ritmo) + row('Leitura de consulta, sem prova', w.consulta) + '</ul></section>';
+      '<ul class="week-units">' + row('Teoria e harmonia', w.altura) + row('Ritmo', w.ritmo) + row('Percepção, com fone', w.ouvido) + row('Leitura de consulta, sem prova', w.consulta) + '</ul></section>';
   }
   function theoryPlanHtml() {
     var th = state.theory, t = today();
@@ -912,7 +1004,7 @@
       var nd = Object.keys(th.units).filter(function (k) { return th.units[k].status === 'dispensada'; }).length;
       h += '<p class="muted small">Nivelamento feito em ' + K.shortDate(th.placement.date) + (th.placement.applied ? ': ' + nd + ' unidade' + (nd === 1 ? '' : 's') + ' dispensada' + (nd === 1 ? '' : 's') : ', ainda não aplicado') + '. <a class="link" href="#treino-nivelamento">Refazer</a></p>';
     }
-    [['altura', 'Teoria e harmonia'], ['ritmo', 'Ritmo']].forEach(function (tr) {
+    [['altura', 'Teoria e harmonia'], ['ritmo', 'Ritmo'], ['ouvido', 'Percepção']].forEach(function (tr) {
       var list = BK.unitsOf(tr[0]);
       var done = list.filter(function (u) { return K.isDone(state, u.id); }).length;
       h += '<h3 class="track-title">' + tr[1] + ' <span class="muted small">' + done + ' de ' + list.length + ' concluídas</span></h3>' +
@@ -926,6 +1018,7 @@
           return '<option value="' + esc(u.id) + '"' + (th.current[tr[0]] === u.id ? ' selected' : '') + '>' + esc(u.title) + '</option>';
         }).join('') + '</select></label>';
     });
+    h += '<p class="hint">Percepção usa piano gravado: Salamander Grand Piano, de Alexander Holm, licença CC BY 3.0.</p>';
     h += '<details class="history"><summary>Livros de referência</summary><ul>' + Object.keys(BK.SOURCES).map(function (k) {
       var so = BK.SOURCES[k];
       return '<li><span>' + esc(so.author + ', ' + so.title + (so.volume ? ', ' + so.volume : '')) + '</span><span class="muted">' + esc(so.edition) + '</span></li>';
@@ -935,11 +1028,13 @@
   function theoryProgressHtml() {
     var t = today(), stats = K.skillStats(state, t, 30);
     var keys = Object.keys(stats).sort(function (a, b) { return stats[a].right / stats[a].total - stats[b].right / stats[b].total; });
-    var alt = BK.unitsOf('altura'), rit = BK.unitsOf('ritmo');
+    var alt = BK.unitsOf('altura'), rit = BK.unitsOf('ritmo'), earU = BK.unitsOf('ouvido');
+    var dEar = earU.filter(function (u) { return K.isDone(state, u.id); }).length;
     var dAlt = alt.filter(function (u) { return K.isDone(state, u.id); }).length, dRit = rit.filter(function (u) { return K.isDone(state, u.id); }).length;
     var recent = state.drills.slice(-6).reverse();
     var h = '<section class="slot"><div class="slot-head"><h2>Teoria</h2><span class="muted">habilidade demonstrada</span></div>' +
-      '<div class="stats">' + stat(dAlt + ' de ' + alt.length, 'unidades de teoria e harmonia') + stat(dRit + ' de ' + rit.length, 'unidades de ritmo') + stat(String(state.drills.length), 'treinos feitos') + '</div>';
+      '<div class="stats">' + stat(dAlt + ' de ' + alt.length, 'unidades de teoria e harmonia') + stat(dRit + ' de ' + rit.length, 'unidades de ritmo') +
+      stat(dEar + ' de ' + earU.length, 'unidades de percepção') + stat(String(state.drills.length), 'treinos feitos') + '</div>';
     if (keys.length) {
       h += '<h3 class="track-title">Acerto por tipo de questão <span class="muted small">últimos 30 dias, do mais fraco ao mais forte</span></h3><ul class="skill-rows">' + keys.map(function (k) {
         var p = Math.round(100 * stats[k].right / stats[k].total);
@@ -1265,6 +1360,20 @@
         case 'dismiss': K.dismiss(state, date, id); commit('Dispensado.'); break;
         case 'remove-extra': K.removeExtra(state, date, id); commit('Tirado de hoje.'); break;
         case 'cancel-confirm': ui.confirm = null; render(); break;
+        case 'hear': if (ui.session) playQuestion(ui.session.questions[ui.session.i]); break;
+        case 'key-tap': {
+          var sk = ui.session;
+          if (!sk || sk.chosen !== null) break;
+          var qk = sk.questions[sk.i], mk = +id;
+          loadPiano().then(function () { var a2 = audioCtx(); if (a2) playPiano(mk, a2.currentTime + 0.01, 0.6, 0.8); });
+          sk.entry.push(mk);
+          if (sk.entry.length >= qk.answerSeq.length) {
+            sk.answers[sk.i] = sk.entry.join(',') === qk.answerSeq.join(',');
+            sk.chosen = 0;
+          }
+          render(); break;
+        }
+        case 'key-undo': if (ui.session) { ui.session.entry.pop(); render(); } break;
         case 'demo-open': case 'demo-close': case 'demo-toggle': case 'demo-prev': case 'demo-next':
         case 'demo-slower': case 'demo-faster': case 'demo-sound':
           demoAction(act, el); break;
@@ -1278,7 +1387,7 @@
         case 'next-q': {
           var se2 = ui.session;
           if (!se2) break;
-          if (se2.i < se2.questions.length - 1) { se2.i++; se2.chosen = null; render(); window.scrollTo(0, 0); break; }
+          if (se2.i < se2.questions.length - 1) { se2.i++; se2.chosen = null; se2.entry = []; render(); window.scrollTo(0, 0); break; }
           se2.result = K.recordAttempt(state, { kind: se2.kind, unitId: se2.unitId, questions: se2.questions }, se2.answers, Date.now() - se2.start, today());
           save(); render(); window.scrollTo(0, 0); break;
         }

@@ -504,7 +504,10 @@
   var THEORY_ROLE = {
     'seg-t1': 'altura-ler', 'ter-t1': 'altura-livro', 'qui-t1': 'altura-prova',
     'qua-t1': 'ritmo-ler', 'sex-t1': 'ritmo-livro', 'ksex-t1': 'ritmo-livro',
-    'dom-t1': 'revisao'
+    'dom-t1': 'revisao',
+    /* percepção: treino com fone de segunda a quinta, prova na sexta, revisão no domingo */
+    'seg-t2': 'ouvido-treino', 'ter-t2': 'ouvido-treino', 'qua-t2': 'ouvido-treino', 'qui-t2': 'ouvido-treino',
+    'sex-t2': 'ouvido-prova', 'ksex-t2': 'ouvido-prova', 'dom-t2': 'ouvido-revisao'
   };
 
   C.guides = { GUIDES: GUIDES, BY_ID: BY_ID, THEORY_ROLE: THEORY_ROLE, guideFor: guideFor, varsFor: varsFor, distribute: distribute, fill: fill };

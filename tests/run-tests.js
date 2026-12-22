@@ -6,6 +6,7 @@ require('../js/guides.js');
 require('../js/books.js');
 require('../js/drills.js');
 require('../js/demos.js');
+require('../js/ear.js');
 require('../js/core.js');
 require('../js/store.js');
 var C = globalThis.Compasso, K = C.core, T = C.theory, GD = C.guides, S = C.store;
@@ -277,8 +278,8 @@ test('Toda referência aponta para capítulo existente e ids são únicos', func
   var B = C.books, seen = {};
   B.UNITS.forEach(function (u) {
     ok(!seen[u.id], 'id repetido: ' + u.id); seen[u.id] = 1;
-    ok(['altura', 'ritmo', 'consulta'].indexOf(u.track) >= 0, u.id);
-    ok(u.refs.length > 0, 'sem referência: ' + u.id);
+    ok(['altura', 'ritmo', 'consulta', 'ouvido'].indexOf(u.track) >= 0, u.id);
+    if (u.track !== 'ouvido') ok(u.refs.length > 0, 'sem referência: ' + u.id);
     u.refs.forEach(function (r) {
       ok(B.SOURCES[r.src], 'livro inexistente em ' + u.id);
       ok(B.chapter(r.src, r.cap), 'capítulo inexistente: ' + r.src + ' ' + r.cap + ' em ' + u.id);
@@ -317,7 +318,7 @@ test('Todo tipo de questão das unidades existe', function () {
 });
 test('Cada gerador produz questões válidas em 300 sorteios', function () {
   var rng = seeded(42);
-  Object.keys(C.drills.SKILLS).forEach(function (s) {
+  Object.keys(C.drills.SKILLS).filter(function (s) { return !/^ouvido-/.test(s); }).forEach(function (s) {
     for (var i = 0; i < 300; i++) {
       var q = C.drills.makeQuestion(s, rng);
       var all = q.prompt + '|' + q.options.join('|') + '|' + q.answer + '|' + q.explain;
@@ -594,6 +595,74 @@ test('Exercícios de instrumento importantes têm demonstração', function () {
   ['digitacao', 'escala-braco', 'triades-tetrades', 'progressoes', 'ii-v-i', 'arpejos', 'inversoes', 'samba-bossa', 'ritmo-metronomo',
    'baixo-alternancia', 'baixo-tonicas', 'linha-baixo', 'baixo-ritmo', 'flauta-emissao', 'flauta-notas-longas', 'flauta-digitacao',
    'teclado-cinco-dedos', 'teclado-triades', 'teclado-iivi', 'teclado-baixo-acordes', 'leitura'].forEach(function (k) { ok(DM.BUILDERS[k], 'sem demonstração: ' + k); });
+});
+
+console.log('\nPercepção');
+var EAR_SEMIS = { 'uníssono': 0, '2ª menor': 1, '2ª maior': 2, '3ª menor': 3, '3ª maior': 4, '4ª justa': 5, 'trítono': 6, '5ª justa': 7, '6ª menor': 8, '6ª maior': 9, '7ª menor': 10, '7ª maior': 11, '8ª justa': 12 };
+function earSkills() { return Object.keys(C.drills.SKILLS).filter(function (k) { return /^ouvido-/.test(k); }); }
+test('Questões de ouvido são válidas e tocáveis', function () {
+  var rng = seeded(303), ks = earSkills();
+  ok(ks.length >= 17, ks.length + ' tipos de ouvido');
+  ks.forEach(function (sk) {
+    for (var i = 0; i < 300; i++) {
+      var q = C.drills.makeQuestion(sk, rng);
+      ok(q.audio && q.audio.length, sk + ' sem áudio');
+      q.audio.forEach(function (ev) {
+        ok(ev.at >= 0 && ev.dur > 0, sk + ' evento sem tempo');
+        ev.notes.forEach(function (m) { ok(m >= 36 && m <= 96 && Math.round(m) === m, sk + ' nota fora da faixa: ' + m); });
+      });
+      if (q.input === 'keyboard') { ok(q.answerSeq.length >= 3 && q.answerSeq.length <= 5, sk); continue; }
+      ok(q.options.length >= 2 && q.options.length <= 4, sk + ' opções');
+      eq(new Set(q.options).size, q.options.length, sk + ' opções repetidas');
+      ok(q.options.indexOf(q.answer) >= 0, sk + ' resposta fora das opções');
+      ok(!/undefined|NaN/.test(q.prompt + q.options.join() + q.explain), sk);
+    }
+  });
+});
+test('O som tocado corresponde à resposta (intervalos, acordes, graus, progressões)', function () {
+  var rng = seeded(404);
+  for (var i = 0; i < 300; i++) {
+    ['ouvido-int-1', 'ouvido-int-2', 'ouvido-int-3', 'ouvido-int-harm'].forEach(function (sk) {
+      var q = C.drills.makeQuestion(sk, rng), ns = q.audio.map(function (e) { return e.notes; });
+      var a = ns[0][0], b = ns.length > 1 ? ns[1][0] : ns[0][1];
+      eq(Math.abs(b - a), EAR_SEMIS[q.answer], sk + ': ' + q.answer);
+    });
+    ['ouvido-acorde-1', 'ouvido-acorde-2', 'ouvido-tetrade'].forEach(function (sk) {
+      var q = C.drills.makeQuestion(sk, rng), notes = q.audio[q.audio.length - 1].notes;
+      var rel = notes.map(function (m) { return (m - q.check.rootMidi + 120) % 12; }).sort(function (x, y) { return x - y; }).join(',');
+      eq(rel, q.check.shape, sk + ' ' + q.answer);
+    });
+    var g = C.drills.makeQuestion('ouvido-grau-2', rng), last = g.audio[g.audio.length - 1].notes[0];
+    eq((last - g.check.tonicMidi + 120) % 12, [0, 2, 4, 5, 7, 9, 11][g.check.degree - 1], 'grau ' + g.answer);
+    var p = C.drills.makeQuestion('ouvido-prog-2', rng);
+    eq(p.answer, p.check.degrees[p.check.ask], 'progressão');
+  }
+});
+test('Ditado: resposta no teclado com a sequência tocada', function () {
+  var rng = seeded(505);
+  for (var i = 0; i < 100; i++) {
+    var q = C.drills.makeQuestion('ouvido-ditado', rng);
+    eq(q.input, 'keyboard');
+    var melody = q.audio.filter(function (e) { return e.melody; }).map(function (e) { return e.notes[0]; });
+    eq(melody.join(','), q.answerSeq.join(','));
+    q.answerSeq.forEach(function (m) { ok(m >= q.keyRange[0] && m <= q.keyRange[1], 'nota fora do teclado'); });
+  }
+});
+test('Trilha de percepção: unidades, semana, prova e revisão própria', function () {
+  var B = C.books, list = B.unitsOf('ouvido');
+  ok(list.length >= 17); eq(list[0].id, 'o-altura');
+  list.forEach(function (u) { u.skills.forEach(function (sk) { ok(C.drills.SKILLS[sk], sk); }); });
+  var s = K.createState(TODAY);
+  eq(s.theory.current.ouvido, 'o-altura');
+  eq(K.weekUnits(s, TODAY, TODAY).ouvido.id, 'o-altura');
+  var sess = K.buildSession(s, 'prova', 'o-altura', TODAY, seeded(9));
+  K.recordAttempt(s, sess, sess.questions.map(function () { return true; }), 1, TODAY);
+  eq(s.theory.current.ouvido, 'o-int-1');
+  var rv = K.buildSession(s, 'revisao-ouvido', null, TODAY, seeded(10));
+  eq(rv.questions.length, 15);
+  ok(rv.questions.every(function (q) { return /^ouvido-/.test(q.skill); }), 'revisão de ouvido misturou teoria');
+  var old = K.createState(TODAY); delete old.theory.current.ouvido;
+  eq(K.migrate(JSON.parse(JSON.stringify(old))).theory.current.ouvido, 'o-altura');
 });
 
 console.log('\nPasso a passo dos exercícios');
