@@ -854,3 +854,4 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); backgro
 .ek-b span { color: #fff; font-size: 0.68rem; font-weight: 700; padding-bottom: 6px; }
 .banner + .hero-panel { margin-top: 0; border-radius: var(--r-xl); }
 @media (max-width: 899px) { .banner + .hero-panel { padding-top: 22px; } }
+.ek-w.start, .ek-b.start { box-shadow: inset 0 -5px 0 var(--brass); }

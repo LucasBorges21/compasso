@@ -27,10 +27,10 @@
   /* ---------- intervalos ---------- */
   var INT = { 1: '2ª menor', 2: '2ª maior', 3: '3ª menor', 4: '3ª maior', 5: '4ª justa', 6: 'trítono', 7: '5ª justa', 8: '6ª menor', 9: '6ª maior', 10: '7ª menor', 11: '7ª maior', 12: '8ª justa' };
   var TIP = {
-    2: 'Referência: o começo de “Parabéns a você” sobe uma 2ª maior.',
+    2: 'Referência: em “Parabéns a você”, depois da nota repetida, a melodia sobe uma 2ª maior.',
     3: 'Referência: “Greensleeves” começa subindo uma 3ª menor.',
     4: 'Referência: “When the Saints Go Marching In” começa subindo uma 3ª maior.',
-    5: 'Referência: a Marcha Nupcial começa com uma 4ª justa.',
+    5: 'Referência: a marcha nupcial de Wagner (“Lá vem a noiva”) começa com uma 4ª justa.',
     6: 'Referência: “Maria”, de West Side Story, começa com o trítono.',
     7: 'Referência: o tema de Star Wars abre com uma 5ª justa.',
     9: 'Referência: “My Bonnie” começa subindo uma 6ª maior.',
@@ -44,9 +44,11 @@
     var near = [semis - 2, semis - 1, semis + 1, semis + 2].filter(function (s) { return INT[s] && set.indexOf(s) >= 0; }).map(function (s) { return INT[s]; });
     var options = opts(rng, label, near.length >= 3 ? near : pool, Math.min(4, set.length));
     var audio = harmonic ? [ev([a, b].sort(function (x, y) { return x - y; }), 0, 1.6)] : [ev([a], 0, 0.9), ev([b], 0.9, 1.1)];
-    var how = harmonic ? 'As duas notas soaram juntas' : (down ? 'Desceu' : 'Subiu');
+    var how = harmonic ? 'As duas notas soaram juntas, a' : (down ? 'Desceu' : 'Subiu');
+    /* referências de música só valem para intervalos subindo, nota depois de nota */
+    var tip = (!down && !harmonic && TIP[semis]) || 'Compare com o intervalo vizinho: meio tom de diferença muda a cor.';
     return Q(rng, harmonic ? 'Que intervalo soou (as duas notas juntas)?' : 'Que intervalo você ouviu?' + (allowDown ? '' : ' (subindo)'), label, options,
-      how + ' ' + semis + ' semitons: ' + label + '. ' + (TIP[semis] || 'Compare com o intervalo vizinho: meio tom de diferença muda a cor.'), audio,
+      how + ' ' + semis + ' semitons: ' + label + '. ' + tip, audio,
       { check: { semis: semis, down: down } });
   }
 
@@ -165,11 +167,11 @@
       degs.push(next);
     }
     var seq = degs.map(function (d) { return top + (d === 7 ? 12 : MAJOR[d]); });
-    var names = seq.map(function (m) { return nameIn(m, key); });
+    var names = seq.map(function (m) { return nameIn(m, key) + (m >= top + 12 ? ' agudo' : ''); });
     var audio = cadence(t, 0).concat(seq.map(function (m, j) { return ev([m], 3.5 + j * 0.8, 0.8, { melody: true }); }));
     return Q(rng, 'Ouça a cadência e a melodia de 4 notas em ' + T.keyName(key) + '. A primeira é a tônica, ' + nameIn(top, key) + '. Toque a melodia no teclado.',
       names.join(', '), [names.join(', ')], 'A melodia era ' + names.join(', ') + '.', audio,
-      { input: 'keyboard', answerSeq: seq, keyRange: [top - 1, top + 13], key: key });
+      { input: 'keyboard', answerSeq: seq, keyRange: [top, top + 12], key: key });
   }
 
   var SKILLS = {

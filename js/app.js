@@ -224,9 +224,13 @@
     return { name: h || 'hoje', arg: null };
   }
   function go(path) { location.hash = '#' + path; }
+  /* iPhone: o áudio só pode começar dentro de um toque; libera no toque que abre ou avança o treino. */
+  document.addEventListener('click', function (e) {
+    if (e.target.closest && e.target.closest('a[href^="#treino-"], [data-act="next-q"], [data-act="hear"], [data-act="restart-session"], [data-act="demo-open"]')) audioCtx();
+  }, true);
   window.addEventListener('hashchange', function () {
     ui.completing = null; ui.editingLog = null; ui.summary = null; ui.importPreview = null; ui.confirm = null; ui.fixRef = null; ui.context = null;
-    if (route().name !== 'treino') ui.session = null;   /* sair do treino descarta a sessão em andamento */
+    if (route().name !== 'treino') { ui.session = null; stopVoices(); }   /* sair do treino descarta a sessão e para o som */
     demoStop(); ui.demo = null;
     render(); window.scrollTo(0, 0);
   });
@@ -507,24 +511,32 @@
   /* Ditado: teclado na tela, a resposta é a sequência tocada. */
   var PT12 = ['Dó', 'Dó♯', 'Ré', 'Mi♭', 'Mi', 'Fá', 'Fá♯', 'Sol', 'Lá♭', 'Lá', 'Si♭', 'Si'];
   function keyboardAnswer(se, q, n) {
-    var lo = q.keyRange[0], hi = q.keyRange[1], whites = [], blacks = [], BL = { 1: 1, 3: 1, 6: 1, 8: 1, 10: 1 };
+    var BL = { 1: 1, 3: 1, 6: 1, 8: 1, 10: 1 }, top = q.keyRange[0];
+    if (!se.entry.length) se.entry = [q.answerSeq[0]];   /* a primeira nota (a tônica) já vem marcada */
+    var lo = q.keyRange[0], hi = q.keyRange[1];
+    if (BL[lo % 12]) lo--;   /* o teclado começa e termina em teclas brancas */
+    if (BL[hi % 12]) hi++;
+    var whites = [], blacks = [];
     for (var m = lo; m <= hi; m++) (BL[m % 12] ? blacks : whites).push(m);
+    var scalePcs = T.majorScale(q.key).map(T.pc);
+    var full = function (mm) { return C.ear.nameIn(mm, q.key) + (mm >= top + 12 ? ' agudo' : ''); };
+    var label = function (mm) { return scalePcs.indexOf(mm % 12) >= 0 ? C.ear.nameIn(mm, q.key) + (mm >= top + 12 ? '′' : '') : ''; };
     var ww = 100 / whites.length, done = se.chosen !== null;
     var h = '<div class="ear-kb' + (done ? ' done' : '') + '" role="group" aria-label="Teclado de resposta">';
-    whites.forEach(function (m, i) {
-      h += '<button class="ek-w" style="left:' + (i * ww).toFixed(3) + '%;width:' + ww.toFixed(3) + '%" data-act="key-tap" data-id="' + m + '"' + (done ? ' disabled' : '') + '><span>' + C.ear.nameIn(m, q.key) + '</span></button>';
+    whites.forEach(function (mm, i) {
+      h += '<button class="ek-w' + (mm === q.answerSeq[0] ? ' start' : '') + '" style="left:' + (i * ww).toFixed(3) + '%;width:' + ww.toFixed(3) + '%" data-act="key-tap" data-id="' + mm + '"' + (done ? ' disabled' : '') +
+        ' aria-label="' + esc(full(mm)) + '"><span>' + esc(label(mm)) + '</span></button>';
     });
-    blacks.forEach(function (m) {
-      var left = whites.indexOf(m - 1);
-      var inKey = T.majorScale(q.key).some(function (n) { return T.pc(n) === m % 12; });
-      h += '<button class="ek-b" style="left:' + ((left + 0.68) * ww).toFixed(3) + '%;width:' + (ww * 0.64).toFixed(3) + '%" data-act="key-tap" data-id="' + m + '"' + (done ? ' disabled' : '') + ' aria-label="' + esc(C.ear.nameIn(m, q.key)) + '">' +
-        (inKey ? '<span>' + esc(C.ear.nameIn(m, q.key)) + '</span>' : '') + '</button>';
+    blacks.forEach(function (mm) {
+      var left = whites.indexOf(mm - 1);
+      h += '<button class="ek-b' + (mm === q.answerSeq[0] ? ' start' : '') + '" style="left:' + ((left + 0.68) * ww).toFixed(3) + '%;width:' + (ww * 0.64).toFixed(3) + '%" data-act="key-tap" data-id="' + mm + '"' + (done ? ' disabled' : '') +
+        ' aria-label="' + esc(full(mm)) + '">' + (label(mm) ? '<span>' + esc(label(mm)) + '</span>' : '') + '</button>';
     });
     h += '</div>';
-    var names = function (seq) { return seq.map(function (m) { return C.ear.nameIn(m, q.key); }).join(', '); };
-    h += '<p class="ek-entry">' + (se.entry.length ? 'Sua resposta: <strong>' + esc(names(se.entry)) + '</strong>' : 'Toque ' + q.answerSeq.length + ' notas, começando pela tônica.') +
-      ' <span class="muted">(' + se.entry.length + ' de ' + q.answerSeq.length + ')</span></p>';
-    if (!done) return h + (se.entry.length ? '<div class="actions"><button class="btn small" data-act="key-undo">Apagar a última</button></div>' : '');
+    var names = function (seq) { return seq.map(full).join(', '); };
+    h += '<p class="ek-entry" aria-live="polite">Sua resposta: <strong>' + esc(names(se.entry)) + '</strong> <span class="muted">(' + se.entry.length + ' de ' + q.answerSeq.length + ')</span></p>';
+    if (!done) return h + '<p class="muted small">A tônica já está marcada. Toque as outras ' + (q.answerSeq.length - 1) + ' notas; ′ indica a oitava de cima.</p>' +
+      (se.entry.length > 1 ? '<div class="actions"><button class="btn small" data-act="key-undo">Apagar a última</button></div>' : '');
     var okA = se.answers[se.i];
     return h + '<div class="q-feedback ' + (okA ? 'ok' : 'no') + '"><p><strong>' + (okA ? 'Certo.' : 'A melodia era ' + esc(names(q.answerSeq)) + '.') + '</strong> ' + (okA ? '' : 'Compare nota a nota e ouça de novo.') + '</p>' +
       '<button class="btn primary" data-act="next-q" data-autofocus>' + (se.i < n - 1 ? 'Próxima' : 'Ver resultado') + '</button></div>';
@@ -602,11 +614,17 @@
       '<button class="btn small ghost" data-act="demo-sound" aria-pressed="' + d.sound + '" id="demo-sound">' + (d.sound ? 'Som ligado' : 'Som desligado') + '</button>' +
       '</div></div>';
   }
+  var master = null;
   function audioCtx() {
     if (!audio) {
       var Ctor = window.AudioContext || window.webkitAudioContext;
       if (!Ctor) return null;
       try { audio = new Ctor(); } catch (e) { return null; }
+      /* canal geral: volume moderado e limitador, para acordes não distorcerem */
+      var comp = audio.createDynamicsCompressor();
+      comp.threshold.value = -14; comp.knee.value = 10; comp.ratio.value = 6; comp.attack.value = 0.004; comp.release.value = 0.2;
+      master = audio.createGain(); master.gain.value = 0.7;
+      master.connect(comp); comp.connect(audio.destination);
     }
     if (audio.state === 'suspended') audio.resume();
     return audio;
@@ -628,7 +646,11 @@
           .then(function (ab) { PIANO[midi] = ab; }));
       })(m);
     }
-    pianoLoading = Promise.all(jobs).then(function () { return true; }, function (e) { console.warn('Piano indisponível, usando som sintetizado', e); return false; });
+    pianoLoading = Promise.all(jobs).then(function () { return true; }, function (e) {
+      console.warn('Piano indisponível, usando som sintetizado', e);
+      pianoLoading = null;   /* tenta de novo na próxima questão */
+      return false;
+    });
     return pianoLoading;
   }
   function playPiano(midi, when, dur, vol) {
@@ -638,15 +660,27 @@
     if (!buf) { playSound({ midi: midi, dur: dur, kind: 'synth-piano', vol: vol, delay: Math.max(0, when - a.currentTime) }); return; }
     var src = a.createBufferSource(), gn = a.createGain();
     src.buffer = buf; src.playbackRate.value = Math.pow(2, (midi - base) / 12);
-    src.connect(gn); gn.connect(a.destination);
-    var v = (vol == null ? 0.8 : vol);
+    src.connect(gn); gn.connect(master);
+    var v = (vol == null ? 0.7 : vol);
     gn.gain.setValueAtTime(v, when);
     gn.gain.setValueAtTime(v, when + dur);
     gn.gain.exponentialRampToValueAtTime(0.0001, when + dur + 0.35);
     src.start(when); src.stop(when + dur + 0.4);
-    voices.push(src);
+    var voice = { src: src, gn: gn };
+    voices.push(voice);
+    src.onended = function () { voices = voices.filter(function (x) { return x !== voice; }); };
   }
-  function stopVoices() { voices.forEach(function (v) { try { v.stop(); } catch (e) { /* já parou */ } }); voices = []; }
+  /* Para o que está soando com um corte suave (sem estalo). */
+  function stopVoices() {
+    var a = audio;
+    voices.forEach(function (v) {
+      try {
+        if (a) { v.gn.gain.cancelScheduledValues(a.currentTime); v.gn.gain.setTargetAtTime(0.0001, a.currentTime, 0.015); v.src.stop(a.currentTime + 0.08); }
+        else v.src.stop();
+      } catch (e) { /* já parou */ }
+    });
+    voices = [];
+  }
   /* Toca os eventos de uma questão de ouvido. */
   function playQuestion(q) {
     if (!q || !q.audio) return;
@@ -655,7 +689,7 @@
       if (!a) return;
       stopVoices();
       var t0 = a.currentTime + 0.08;
-      q.audio.forEach(function (e) { e.notes.forEach(function (m) { playPiano(m, t0 + e.at, e.dur, e.notes.length > 2 ? 0.55 : 0.8); }); });
+      q.audio.forEach(function (e) { var v = 0.75 / Math.sqrt(e.notes.length); e.notes.forEach(function (m) { playPiano(m, t0 + e.at, e.dur, v); }); });
     });
   }
   function autoPlay() {
@@ -667,14 +701,14 @@
 
   /* Sintetizador simples: corda dedilhada, piano, flauta e clique de metrônomo. */
   function playSound(sn) {
-    if (sn.kind === 'piano' && Object.keys(PIANO).length) { var ac0 = audioCtx(); if (ac0) playPiano(sn.midi, ac0.currentTime + (sn.delay || 0), sn.dur || 0.6, sn.vol); return; }
+    if (sn.kind === 'piano' && Object.keys(PIANO).length) { var ac0 = audioCtx(); if (ac0) playPiano(sn.midi, ac0.currentTime + (sn.delay || 0), sn.dur || 0.6, (sn.vol == null ? 0.7 : sn.vol) * 0.35); return; }
     if (sn.kind === 'synth-piano') sn = { midi: sn.midi, dur: sn.dur, kind: 'piano', vol: sn.vol, delay: sn.delay };
     var a = audioCtx();
     if (!a) return;
     var t = a.currentTime + (sn.delay || 0), vol = (sn.vol == null ? 0.7 : sn.vol) * 0.22, dur = sn.dur || 0.6;
     var freq = 440 * Math.pow(2, (sn.midi - 69) / 12);
     var gn = a.createGain(), o = a.createOscillator();
-    o.connect(gn); gn.connect(a.destination);
+    o.connect(gn); gn.connect(master);
     if (sn.kind === 'click') {
       o.type = 'square'; o.frequency.value = vol > 0.08 ? 1500 : 1000;
       gn.gain.setValueAtTime(vol * 0.6, t); gn.gain.exponentialRampToValueAtTime(0.0001, t + 0.04);
@@ -1371,9 +1405,12 @@
             sk.answers[sk.i] = sk.entry.join(',') === qk.answerSeq.join(',');
             sk.chosen = 0;
           }
-          render(); break;
+          render();
+          var again = view.querySelector('[data-act="key-tap"][data-id="' + mk + '"]');   /* foco volta à tecla tocada */
+          if (again && !again.disabled) again.focus();
+          break;
         }
-        case 'key-undo': if (ui.session) { ui.session.entry.pop(); render(); } break;
+        case 'key-undo': if (ui.session && ui.session.entry.length > 1) { ui.session.entry.pop(); render(); } break;
         case 'demo-open': case 'demo-close': case 'demo-toggle': case 'demo-prev': case 'demo-next':
         case 'demo-slower': case 'demo-faster': case 'demo-sound':
           demoAction(act, el); break;

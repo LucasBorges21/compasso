@@ -648,6 +648,25 @@ test('Ditado: resposta no teclado com a sequência tocada', function () {
     q.answerSeq.forEach(function (m) { ok(m >= q.keyRange[0] && m <= q.keyRange[1], 'nota fora do teclado'); });
   }
 });
+test('Revisão: referências de música só em intervalos subindo e melódicos', function () {
+  var rng = seeded(606);
+  for (var i = 0; i < 400; i++) {
+    var q = C.drills.makeQuestion('ouvido-int-3', rng);
+    if (q.check.down) ok(!/Referência/.test(q.explain), 'referência em intervalo descendente: ' + q.explain);
+    var h = C.drills.makeQuestion('ouvido-int-harm', rng);
+    ok(!/Referência/.test(h.explain), 'referência em intervalo harmônico');
+    ok(/juntas, a \d+ semitons/.test(h.explain), h.explain);
+  }
+});
+test('Revisão: ditado começa na tônica e o teclado vai de tônica a tônica', function () {
+  var rng = seeded(707);
+  for (var i = 0; i < 100; i++) {
+    var q = C.drills.makeQuestion('ouvido-ditado', rng);
+    eq(q.answerSeq[0], q.keyRange[0], 'primeira nota não é a tônica de baixo');
+    eq(q.keyRange[1] - q.keyRange[0], 12);
+    ok(/agudo/.test(q.answer) || q.answerSeq.every(function (m) { return m < q.keyRange[1]; }), 'oitava aguda sem indicação: ' + q.answer);
+  }
+});
 test('Trilha de percepção: unidades, semana, prova e revisão própria', function () {
   var B = C.books, list = B.unitsOf('ouvido');
   ok(list.length >= 17); eq(list[0].id, 'o-altura');
