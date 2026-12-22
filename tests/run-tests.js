@@ -684,6 +684,36 @@ test('Trilha de percepção: unidades, semana, prova e revisão própria', funct
   eq(K.migrate(JSON.parse(JSON.stringify(old))).theory.current.ouvido, 'o-altura');
 });
 
+console.log('\nAba Ouvido');
+test('Categorias de treino livre cobrem toda a trilha de percepção', function () {
+  var cats = C.ear.CATEGORIES, seen = {};
+  ok(Object.keys(cats).length >= 6);
+  Object.keys(cats).forEach(function (k) { cats[k].units.forEach(function (u) { ok(C.books.unitById(u), u); seen[u] = 1; }); });
+  C.books.unitsOf('ouvido').forEach(function (u) { ok(seen[u.id], 'unidade sem categoria: ' + u.id); });
+});
+test('Treino livre usa só unidades liberadas (ou a primeira da categoria)', function () {
+  var s = K.createState(TODAY);
+  var sess = K.buildSession(s, 'livre', 'intervalos', TODAY, seeded(1));
+  eq(sess.questions.length, 12);
+  ok(sess.questions.every(function (q) { return q.skill === 'ouvido-int-1'; }), 'usou unidade não liberada');
+  s.theory.current.ouvido = 'o-int-3';
+  var s2 = K.buildSession(s, 'livre', 'intervalos', TODAY, seeded(2));
+  ok(s2.questions.some(function (q) { return q.skill === 'ouvido-int-3'; }));
+  ok(!s2.questions.some(function (q) { return q.skill === 'ouvido-int-harm'; }), 'harmônico ainda não liberado');
+  var r = K.recordAttempt(s, s2, s2.questions.map(function () { return true; }), 60000, TODAY);
+  eq(r.attempt.category, 'intervalos'); eq(r.attempt.unitId, null); ok(!r.mastered);
+});
+test('Treino da unidade da semana marca o bloco de percepção do dia; treino livre não', function () {
+  var s = K.createState(MON), tue = '2026-12-15', fri = '2026-12-18', sun = '2026-12-20';
+  var unit = K.weekUnits(s, tue, tue).ouvido.id;
+  eq(K.earBlockFor(s, tue, 'treino', unit).id, 'ter-t2');
+  eq(K.earBlockFor(s, tue, 'treino', 'o-modos'), null, 'outra unidade marcou');
+  eq(K.earBlockFor(s, tue, 'livre', null), null, 'treino livre marcou');
+  eq(K.earBlockFor(s, fri, 'prova', unit).id, 'sex-t2');
+  eq(K.earBlockFor(s, sun, 'revisao-ouvido', null).id, 'dom-t2');
+  eq(K.earBlockFor(s, '2026-12-19', 'treino', unit), null, 'sábado não tem bloco de percepção');
+});
+
 console.log('\nPasso a passo dos exercícios');
 test('Todo bloco das duas grades tem passo a passo', function () {
   [C.data.BASE, C.data.KEYS_ON].forEach(function (grid) {

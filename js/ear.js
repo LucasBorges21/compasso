@@ -204,5 +204,16 @@
     'ouvido-ditado': { label: 'Ditado melódico', gen: ditadoQ }
   };
   Object.keys(SKILLS).forEach(function (k) { C.drills.SKILLS[k] = SKILLS[k]; });
-  C.ear = { SKILLS: SKILLS, INT: INT, nameIn: nameIn };
+
+  /* Categorias da aba Ouvido para treinar à vontade (cada uma junta unidades da trilha). */
+  var CATEGORIES = {
+    altura: { label: 'Altura e contorno', units: ['o-altura'] },
+    intervalos: { label: 'Intervalos', units: ['o-int-1', 'o-int-2', 'o-int-3', 'o-int-harm'] },
+    acordes: { label: 'Acordes', units: ['o-acordes-1', 'o-acordes-2', 'o-tetrades', 'o-inversoes'] },
+    escalas: { label: 'Escalas e modos', units: ['o-escalas-1', 'o-escalas-2', 'o-modos'] },
+    graus: { label: 'Graus na tonalidade', units: ['o-graus-1', 'o-graus-2'] },
+    progressoes: { label: 'Progressões', units: ['o-prog-1', 'o-prog-2'] },
+    ditado: { label: 'Ditado melódico', units: ['o-ditado'] }
+  };
+  C.ear = { SKILLS: SKILLS, INT: INT, nameIn: nameIn, CATEGORIES: CATEGORIES };
 })(typeof window !== 'undefined' ? window : globalThis);

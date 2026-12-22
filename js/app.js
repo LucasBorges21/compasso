@@ -238,7 +238,8 @@
   function render() {
     var r = route();
     document.querySelectorAll('[data-nav]').forEach(function (a) {
-      var active = a.getAttribute('data-nav') === r.name || ((r.name === 'dia' || r.name === 'treino') && a.getAttribute('data-nav') === 'hoje');
+      var navName = r.name === 'dia' ? 'hoje' : r.name === 'treino' ? (isEarTreino(r.arg) ? 'ouvido' : 'hoje') : r.name;
+      var active = a.getAttribute('data-nav') === navName;
       if (active) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
     var html;
@@ -248,6 +249,7 @@
     else if (r.name === 'plano') html = viewPlan();
     else if (r.name === 'evolucao') html = viewProgress();
     else if (r.name === 'treino') html = viewTreino(r.arg);
+    else if (r.name === 'ouvido') html = viewEar();
     else html = viewDay(today());
     view.innerHTML = accountBanner() + html;
     if (r.name === 'treino') setTimeout(autoPlay, 60);
@@ -444,10 +446,88 @@
     return h + '</div>';
   }
 
+  /* =========================================================
+     ABA OUVIDO
+     ========================================================= */
+  function isEarTreino(arg) {
+    var p = parseTreino(arg);
+    if (!p) return false;
+    if (p.kind === 'livre' || p.kind === 'revisao-ouvido') return true;
+    var u = p.unitId ? BK.unitById(p.unitId) : null;
+    return !!(u && u.track === 'ouvido');
+  }
+  /* Ao terminar o treino do dia, o bloco de percepção de hoje fica concluído com o tempo real. */
+  function autoMarkEar(se) {
+    var t = today(), blk = K.earBlockFor(state, t, se.kind, se.unitId);
+    if (!blk) return;
+    var b = withTheory(blk, t), mins = Math.max(1, Math.round(se.result.attempt.ms / 60000));
+    var prev = K.logsFor(state, t).filter(function (l) { return l.blockId === blk.id; })[0];
+    try {
+      K.completeBlock(state, t, b, (prev ? prev.minutes : 0) + mins, { note: prev ? prev.note : 'Treino no Ouvido' }, t);
+      se.logged = true;
+      se.autoLogged = { title: b.title, mins: (prev ? prev.minutes : 0) + mins };
+      save();
+    } catch (e) { /* data inválida: segue sem marcar */ }
+  }
+  function earAccuracy(att) {
+    var r = 0, n = 0;
+    att.forEach(function (a) { Object.keys(a.skills || {}).forEach(function (k) { if (/^ouvido-/.test(k)) { r += a.skills[k].right; n += a.skills[k].total; } }); });
+    return n ? Math.round(100 * r / n) : null;
+  }
+  function viewEar() {
+    var t = today(), mon = K.monday(t), w = weekUnitsFor(t), u = w.ouvido || BK.unitById(state.theory.current.ouvido);
+    var blk = K.planFor(state, t).map(function (b) { return withTheory(b, t); }).filter(function (b) { return b.theory && /ouvido/.test(b.theory.track); })[0];
+    var log = blk && K.logsFor(state, t).filter(function (l) { return l.blockId === blk.id; })[0];
+    var weekAtt = state.drills.filter(function (a) { return a.date >= mon && a.date <= K.addDays(mon, 6) && Object.keys(a.skills || {}).some(function (k) { return /^ouvido-/.test(k); }); });
+    var acc = earAccuracy(weekAtt);
+    var list = BK.unitsOf('ouvido'), done = list.filter(function (x) { return K.isDone(state, x.id); }).length;
+    var h = '<header class="page-head hero-panel"><h1>Ouvido</h1><p class="theme">Percepção com fone. Unidade da semana: ' + esc(u.title) + '.</p>' +
+      '<div class="ear-stats"><div><strong>' + (acc == null ? '–' : acc + '%') + '</strong><span>de acerto nesta semana</span></div>' +
+      '<div><strong>' + weekAtt.length + '</strong><span>treino' + (weekAtt.length === 1 ? '' : 's') + ' nesta semana</span></div>' +
+      '<div><strong>' + done + ' de ' + list.length + '</strong><span>unidades concluídas</span></div></div></header>';
+    /* cartão do dia */
+    if (blk) {
+      var role = blk.theory.role, link = role === 'ouvido-revisao' ? '#treino-revisao-ouvido' : role === 'ouvido-prova' ? '#treino-prova-' + u.id : '#treino-treino-' + u.id;
+      var what = role === 'ouvido-revisao' ? 'Revisão de percepção' : role === 'ouvido-prova' ? 'Prova da unidade' : 'Treino do dia';
+      h += '<section class="next ear-today"><div><p class="next-label">Hoje</p><p class="next-title">' + what + '</p>' +
+        '<p class="muted">' + (log && log.minutes > 0 ? 'Concluído no Hoje, ' + log.minutes + ' min. Pode treinar de novo à vontade.' : blk.minutes + ' min no plano. Ao terminar, o bloco “' + esc(blk.title) + '” fica concluído no Hoje.') + '</p></div>' +
+        '<a class="btn primary" href="' + link + '">' + (log && log.minutes > 0 ? 'Treinar de novo' : 'Começar') + '</a></section>';
+    } else {
+      h += '<section class="next ear-today"><div><p class="next-label">Hoje</p><p class="next-title">Sem bloco de percepção no plano</p><p class="muted">Treine a unidade da semana ou escolha uma categoria abaixo.</p></div>' +
+        '<a class="btn primary" href="#treino-treino-' + esc(u.id) + '">Treinar a unidade</a></section>';
+    }
+    h += '<div class="actions ear-unit-actions"><a class="btn" href="#treino-treino-' + esc(u.id) + '">Treino da unidade</a><a class="btn" href="#treino-prova-' + esc(u.id) + '">Prova da unidade</a><a class="btn" href="#treino-revisao-ouvido">Revisão</a></div>';
+    /* categorias */
+    var open = K.earUnlocked(state), stats = K.skillStats(state, t, 30);
+    h += '<section class="slot"><div class="slot-head"><h2>Treinar à vontade</h2><span class="muted">só com o que você já liberou</span></div><div class="ear-cats">';
+    Object.keys(C.ear.CATEGORIES).forEach(function (k) {
+      var cat = C.ear.CATEGORIES[k], lib = cat.units.filter(function (id) { return open[id]; }).length;
+      var r = 0, n = 0;
+      cat.units.forEach(function (id) { BK.unitById(id).skills.forEach(function (sk) { if (stats[sk]) { r += stats[sk].right; n += stats[sk].total; } }); });
+      var pct = n ? Math.round(100 * r / n) : null;
+      h += '<a class="ear-cat" href="#treino-livre-' + k + '"><strong>' + esc(cat.label) + '</strong>' +
+        '<span class="muted small">' + (lib ? lib + ' de ' + cat.units.length + ' níveis liberados' : 'começa no nível 1') + '</span>' +
+        '<span class="skill-bar"><span style="width:' + (pct || 0) + '%"></span></span>' +
+        '<span class="muted small">' + (pct == null ? 'ainda sem treino' : pct + '% de acerto em 30 dias') + '</span></a>';
+    });
+    h += '</div></section>';
+    /* trilha */
+    var curIdx = list.map(function (x) { return x.id; }).indexOf(state.theory.current.ouvido);
+    h += '<section class="slot"><div class="slot-head"><h2>Trilha de percepção</h2><a class="link small" href="#plano">Ver no Plano</a></div>' +
+      '<div class="dist track-bar"><span style="flex:' + done + ';--c:var(--ok)"></span><span style="flex:' + (list.length - done) + ';--c:var(--rule)"></span></div>' +
+      '<ol class="unit-list">' + list.slice(Math.max(0, curIdx - 1), curIdx + 3).map(function (x) {
+        return '<li class="' + (x.id === state.theory.current.ouvido ? 'is-cur' : '') + '"><div><span class="u-title">' + esc(x.title) + '</span> ' + unitChip(x.id) + '</div>' +
+          '<a class="link small" href="#treino-treino-' + esc(x.id) + '">Treinar</a></li>';
+      }).join('') + '</ol></section>';
+    return h;
+  }
+
   /* ---------- Tela de treino ---------- */
-  var KIND_TITLE = { treino: 'Treino', prova: 'Prova da unidade', revisao: 'Revisão de teoria', 'revisao-ouvido': 'Revisão de percepção', nivelamento: 'Teste de nivelamento' };
+  var KIND_TITLE = { treino: 'Treino', prova: 'Prova da unidade', revisao: 'Revisão de teoria', 'revisao-ouvido': 'Revisão de percepção', nivelamento: 'Teste de nivelamento', livre: 'Treino livre' };
   function parseTreino(arg) {
     if (arg === 'nivelamento' || arg === 'revisao' || arg === 'revisao-ouvido') return { kind: arg, unitId: null };
+    var lv = String(arg || '').match(/^livre-(.+)$/);
+    if (lv && C.ear.CATEGORIES[lv[1]]) return { kind: 'livre', unitId: null, category: lv[1] };
     var m = String(arg || '').match(/^(treino|prova)-(.+)$/);
     if (m && BK.unitById(m[2]) && BK.unitById(m[2]).skills.length) return { kind: m[1], unitId: m[2] };
     return null;
@@ -477,14 +557,15 @@
     if (!p) return '<header class="page-head"><h1>Treino não encontrado</h1></header><p><a class="link" href="#hoje">Voltar para hoje</a></p>';
     var key = location.hash;
     if (!ui.session || ui.session.key !== key) {
-      var sess = K.buildSession(state, p.kind, p.unitId, today());
-      ui.session = { key: key, kind: p.kind, unitId: p.unitId, questions: sess.questions, i: 0, answers: [], chosen: null, start: Date.now(), result: null, entry: [], played: -1 };
+      var sess = K.buildSession(state, p.kind, p.kind === 'livre' ? p.category : p.unitId, today());
+      ui.session = { key: key, kind: p.kind, unitId: p.unitId, category: p.category || null, questions: sess.questions, i: 0, answers: [], chosen: null, start: Date.now(), result: null, entry: [], played: -1 };
     }
     var se = ui.session, unit = se.unitId ? BK.unitById(se.unitId) : null;
-    var title = KIND_TITLE[se.kind] + (unit ? ': ' + unit.title : '');
+    var title = KIND_TITLE[se.kind] + (unit ? ': ' + unit.title : se.category ? ': ' + C.ear.CATEGORIES[se.category].label : '');
+    var back = isEarTreino(location.hash.replace(/^#treino-/, '')) ? '#ouvido' : '#hoje';
     if (se.result) return treinoResult(se, unit, title);
     var q = se.questions[se.i], n = se.questions.length;
-    var h = '<header class="page-head hero-panel"><a class="link" href="#hoje">‹ Sair</a><h1 class="drill-title">' + esc(title) + '</h1>' +
+    var h = '<header class="page-head hero-panel"><a class="link" href="' + back + '">‹ Sair</a><h1 class="drill-title">' + esc(title) + '</h1>' +
       '<div class="q-progress" aria-label="Questão ' + (se.i + 1) + ' de ' + n + '"><span style="width:' + ((se.i) / n * 100).toFixed(1) + '%"></span></div>' +
       '<p class="muted small">Questão ' + (se.i + 1) + ' de ' + n + (se.kind === 'prova' ? '. Para dominar: 14 acertos.' : '') + '</p></header>';
     h += '<section class="drill">' + (q.staff ? staffSvg(q.staff) : '') +
@@ -544,13 +625,14 @@
   /* Bloco de teoria de hoje que corresponde ao treino, para somar os minutos. */
   function todaysTheoryBlock(se, unit) {
     var t = today();
-    var want = se.kind === 'revisao' ? 'revisao' : se.kind === 'revisao-ouvido' ? 'revisao-ouvido' : se.kind === 'nivelamento' ? 'altura' : unit.track;
+    var want = se.kind === 'revisao' ? 'revisao' : se.kind === 'revisao-ouvido' ? 'revisao-ouvido' : se.kind === 'nivelamento' ? 'altura' : se.kind === 'livre' ? 'ouvido' : unit.track;
     return K.planFor(state, t).map(function (b) { return withTheory(b, t); }).filter(function (b) { return b.theory && b.theory.track === want; })[0] || null;
   }
   function treinoResult(se, unit, title) {
     var r = se.result, a = r.attempt;
     var pct = Math.round(100 * r.pct);
-    var h = '<header class="page-head hero-panel"><a class="link" href="#hoje">‹ Hoje</a><h1 class="drill-title">' + esc(title) + '</h1></header>' +
+    var earBack = isEarTreino(location.hash.replace(/^#treino-/, ''));
+    var h = '<header class="page-head hero-panel"><a class="link" href="' + (earBack ? '#ouvido' : '#hoje') + '">‹ ' + (earBack ? 'Ouvido' : 'Hoje') + '</a><h1 class="drill-title">' + esc(title) + '</h1></header>' +
       '<section class="drill-result"><p class="big"><strong>' + a.right + '</strong><span> de ' + a.total + '</span></p>' +
       '<p class="muted">' + pct + '% de acerto, em ' + fmtMs(a.ms) + '.</p>';
     if (se.kind === 'prova') {
@@ -577,13 +659,16 @@
       return '<li><span>' + esc(DR.SKILLS[k] ? DR.SKILLS[k].label : k) + '</span><span class="skill-bar"><span style="width:' + p2 + '%"></span></span><span class="muted">' + esc(s.right) + '/' + esc(s.total) + '</span></li>';
     }).join('') + '</ul>';
     var mins = Math.max(1, Math.round(a.ms / 60000));
-    if (!se.logged) {
+    if (se.autoLogged) {
+      h += '<p class="mastered">Concluído no Hoje: “' + esc(se.autoLogged.title) + '”, ' + se.autoLogged.mins + ' min. <a class="link" href="#hoje">Ver ou corrigir</a></p>';
+    } else if (!se.logged) {
       var blk = todaysTheoryBlock(se, unit);
       h += '<div class="actions">' + (blk
         ? '<button class="btn primary" data-act="log-drill">Somar ' + mins + ' min ao bloco “' + esc(blk.title) + '” de hoje</button>'
-        : '<button class="btn primary" data-act="log-drill">Registrar ' + mins + ' min de teoria hoje</button>') + '</div>';
+        : '<button class="btn primary" data-act="log-drill">Registrar ' + mins + ' min de ' + (se.kind === 'livre' || se.kind === 'revisao-ouvido' ? 'percepção' : 'teoria') + ' hoje</button>') + '</div>';
     } else h += '<p class="muted">Minutos registrados.</p>';
-    h += '<div class="actions"><button class="btn" data-act="restart-session">' + (se.kind === 'nivelamento' ? 'Refazer o teste' : 'Treinar de novo') + '</button><a class="btn ghost" href="#hoje">Voltar para hoje</a></div></section>';
+    h += '<div class="actions"><button class="btn" data-act="restart-session">' + (se.kind === 'nivelamento' ? 'Refazer o teste' : 'Treinar de novo') + '</button>' +
+      (earBack ? '<a class="btn ghost" href="#ouvido">Voltar ao Ouvido</a>' : '<a class="btn ghost" href="#hoje">Voltar para hoje</a>') + '</div></section>';
     return h;
   }
 
@@ -838,9 +923,10 @@
     var h = '<li class="' + cls + '" id="b-' + esc(b.id) + '" style="--c:' + instrVar(b.instrument) + '">';
     h += '<button class="tick" data-act="tick" data-id="' + esc(b.id) + '"' + (future ? ' disabled' : '') + ' aria-label="' + (done ? 'Editar registro de ' : 'Registrar ') + esc(b.title) + '">' +
       (done ? '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10.5l3.2 3L15 6.5"/></svg>' : '') + '</button>';
-    h += '<div class="b-body"><button class="b-main" data-act="expand" data-id="' + esc(b.id) + '" aria-expanded="' + (open ? 'true' : 'false') + '">' +
+    var toEar = b.theory && /ouvido/.test(b.theory.track) && date === today();
+    h += '<div class="b-body">' + (toEar ? '<a class="b-main" href="#ouvido">' : '<button class="b-main" data-act="expand" data-id="' + esc(b.id) + '" aria-expanded="' + (open ? 'true' : 'false') + '">') +
       '<span class="b-title">' + esc(b.title) + '</span><span class="b-min">' + minText + '</span>' +
-      '<span class="b-meta">' + esc(meta) + (isExtra ? ', de ' + esc(D.DAY_SHORT[K.dow(b.sourceDate)].toLowerCase()) : '') + '</span></button>';
+      '<span class="b-meta">' + (toEar ? 'Abrir no Ouvido ›' : esc(meta) + (isExtra ? ', de ' + esc(D.DAY_SHORT[K.dow(b.sourceDate)].toLowerCase()) : '')) + '</span>' + (toEar ? '</a>' : '</button>');
     if (open || completing) h += guideHtml(b, date);
     if (log && log.note && !completing) h += '<p class="b-note">' + esc(log.note) + '</p>';
     if (completing) h += completeForm(date, b, log, isExtra);
@@ -1425,7 +1511,8 @@
           var se2 = ui.session;
           if (!se2) break;
           if (se2.i < se2.questions.length - 1) { se2.i++; se2.chosen = null; se2.entry = []; render(); window.scrollTo(0, 0); break; }
-          se2.result = K.recordAttempt(state, { kind: se2.kind, unitId: se2.unitId, questions: se2.questions }, se2.answers, Date.now() - se2.start, today());
+          se2.result = K.recordAttempt(state, { kind: se2.kind, unitId: se2.unitId, category: se2.category, questions: se2.questions }, se2.answers, Date.now() - se2.start, today());
+          autoMarkEar(se2);
           save(); render(); window.scrollTo(0, 0); break;
         }
         case 'restart-session': ui.session = null; render(); window.scrollTo(0, 0); break;

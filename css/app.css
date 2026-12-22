@@ -855,3 +855,18 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); backgro
 .banner + .hero-panel { margin-top: 0; border-radius: var(--r-xl); }
 @media (max-width: 899px) { .banner + .hero-panel { padding-top: 22px; } }
 .ek-w.start, .ek-b.start { box-shadow: inset 0 -5px 0 var(--brass); }
+
+/* ---------- Aba Ouvido ---------- */
+.nav { grid-template-columns: repeat(6, 1fr); }
+@media (max-width: 899px) { .nav a { font-size: 0.68rem; } .nav a svg { width: 22px; height: 22px; } }
+.ear-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 16px; }
+.ear-stats div { display: grid; gap: 2px; }
+.ear-stats strong { font-family: var(--display); font-size: 1.6rem; font-weight: 800; color: #fff; }
+.ear-stats span { font-size: 0.82rem; color: var(--on-band-muted); }
+.ear-unit-actions { margin: -14px 0 10px; }
+.ear-cats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+@media (min-width: 700px) { .ear-cats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.ear-cat { display: grid; gap: 6px; padding: 14px; border-radius: var(--r-lg); border: 1px solid var(--rule); background: var(--surface); text-decoration: none; color: var(--ink); min-height: 120px; align-content: start; }
+.ear-cat:hover { border-color: var(--accent); }
+.ear-cat strong { font-size: 1.02rem; }
+a.b-main { text-decoration: none; color: inherit; }

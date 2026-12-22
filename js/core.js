@@ -219,6 +219,18 @@
         while (r > pool[k].weight && k < pool.length - 1) { r -= pool[k].weight; k++; }
         qs.push(questionFrom(pool[k].unit, null, rng, seen));
       }
+    } else if (kind === 'livre') {
+      /* treino à vontade numa categoria de ouvido, só com unidades já liberadas */
+      var cat = C.ear.CATEGORIES[unitId];
+      if (!cat) throw new Error('Categoria desconhecida: ' + unitId);
+      var open = earUnlocked(state);
+      var units = cat.units.filter(function (id) { return open[id]; });
+      if (!units.length) units = [cat.units[0]];
+      var pairs = [];
+      units.forEach(function (id) { var u = B_.unitById(id); u.skills.forEach(function (sk) { pairs.push([u, sk]); }); });
+      for (var p = 0; p < SESSION_SIZE.treino; p++) { var pr = pairs[p % pairs.length]; qs.push(questionFrom(pr[0], pr[1], rng, seen)); }
+      for (var x = qs.length - 1; x > 0; x--) { var y = Math.floor(rng() * (x + 1)); var tmp = qs[x]; qs[x] = qs[y]; qs[y] = tmp; }
+      return { kind: kind, unitId: null, category: unitId, questions: qs };
     } else if (kind === 'nivelamento') {
       PLACEMENT_UNITS.forEach(function (id) {
         var u = B_.unitById(id);
@@ -228,6 +240,22 @@
     } else throw new Error('Tipo de sessão desconhecido: ' + kind);
     return { kind: kind, unitId: unitId || null, questions: qs };
   }
+  /* Unidades de ouvido liberadas: as já concluídas e todas até a atual. */
+  function earUnlocked(state) {
+    var list = B().unitsOf('ouvido'), cur = list.map(function (u) { return u.id; }).indexOf(state.theory.current.ouvido), out = {};
+    list.forEach(function (u, i) { if (i <= cur || isDone(state, u.id)) out[u.id] = true; });
+    return out;
+  }
+  /* Bloco de percepção do dia que uma sessão conclui: o treino ou a prova da unidade da semana, ou a revisão de domingo. */
+  function earBlockFor(state, date, kind, unitId) {
+    var roles = C.guides.THEORY_ROLE, blk = null, role = null;
+    planFor(state, date).forEach(function (b) { var r = roles[b.id]; if (!blk && r && /^ouvido-/.test(r)) { blk = b; role = r; } });
+    if (!blk) return null;
+    if (role === 'ouvido-revisao') return kind === 'revisao-ouvido' ? blk : null;
+    var w = weekUnits(state, date, date);
+    return (kind === 'treino' || kind === 'prova') && w.ouvido && unitId === w.ouvido.id ? blk : null;
+  }
+
   /* Guarda o resultado. Prova com 90% ou mais domina a unidade; nivelamento só sugere. */
   function recordAttempt(state, session, answers, ms, today) {
     today = today || todayISO();
@@ -243,6 +271,7 @@
     var total = session.questions.length;
     var attempt = { id: uid('treino'), date: today, kind: session.kind, unitId: session.unitId, right: right, total: total, ms: Math.round(ms || 0), skills: skills, createdAt: new Date().toISOString() };
     if (session.kind === 'nivelamento') attempt.units = units;
+    if (session.category) attempt.category = session.category;
     state.drills.push(attempt);
     var th = state.theory, result = { attempt: attempt, mastered: false, pct: total ? right / total : 0 };
     if (session.kind === 'prova' && result.pct >= MASTERY) {
@@ -704,6 +733,7 @@
     exportData: exportData, validateImport: validateImport, migrate: migrate, weeklySummary: weeklySummary,
     MASTERY: MASTERY, SESSION_SIZE: SESSION_SIZE, isDone: isDone, nextUnit: nextUnit, weekUnits: weekUnits, startNextUnit: startNextUnit,
     setCurrentUnit: setCurrentUnit, buildSession: buildSession, recordAttempt: recordAttempt, applyPlacement: applyPlacement,
-    skillStats: skillStats, studentContext: studentContext, validateWeekProposal: validateWeekProposal
+    skillStats: skillStats, studentContext: studentContext, validateWeekProposal: validateWeekProposal,
+    earUnlocked: earUnlocked, earBlockFor: earBlockFor
   };
 })(typeof window !== 'undefined' ? window : globalThis);
