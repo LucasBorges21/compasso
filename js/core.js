@@ -219,6 +219,15 @@
         while (r > pool[k].weight && k < pool.length - 1) { r -= pool[k].weight; k++; }
         qs.push(questionFrom(pool[k].unit, null, rng, seen));
       }
+    } else if (kind === 'custom') {
+      /* treino personalizado (por enquanto, intervalos) com as escolhas salvas do usuário */
+      var cfg = state.earCustom || {};
+      for (var c2 = 0; c2 < SESSION_SIZE.treino; c2++) {
+        var cq, csig, ctries = 0;
+        do { cq = C.ear.customIntervalQ(rng, cfg); csig = C.drills.signature(cq); } while (seen[csig] && ++ctries < 40);
+        seen[csig] = 1; cq.unitId = null; qs.push(cq);
+      }
+      return { kind: kind, unitId: null, level: 'custom-' + unitId, questions: qs };
     } else if (kind === 'nivel') {
       /* nível do catálogo da aba Ouvido */
       var lv = C.ear.levelById(unitId);
@@ -376,7 +385,8 @@
       logs: [], ideas: [], dayNotes: {}, weekNotes: {}, themeOverrides: {},
       extras: {}, dismissed: {}, repertoire: clone(D.REPERTOIRE).map(function (r) { r.status = 'a começar'; r.notes = ''; return r; }),
       checkpoints: [], evidences: {},
-      theory: theoryDefaults(today), drills: []
+      theory: theoryDefaults(today), drills: [],
+      earCustom: { intervals: [4, 7, 12], mode: 'up' }
     };
     /* A primeira versão vale para todo o passado: registros antigos podem ser lançados. */
     addVersion(s, '0000-01-01', 90, false, buildDays(false, 90), 'Grade inicial');

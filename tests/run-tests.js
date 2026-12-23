@@ -736,15 +736,7 @@ test('Catálogo do Ouvido: categorias, tipos e níveis com questões válidas', 
       });
     });
   });
-  ok(C.ear.levelById('int-id-a-1'));
-});
-test('Comparação de intervalos aponta o maior', function () {
-  var rng = seeded(808);
-  for (var i = 0; i < 300; i++) {
-    var q = C.drills.makeQuestion(C.ear.levelById('int-cmp-3').skill, rng);
-    var want = q.check.s1 > q.check.s2 ? 'O primeiro' : q.check.s2 > q.check.s1 ? 'O segundo' : 'Os dois são iguais';
-    eq(q.answer, want); ok(Math.abs(q.check.s1 - q.check.s2) <= 1);
-  }
+  ok(C.ear.levelById('int-set-a-1'));
 });
 test('Leitura na pauta: intervalo, acorde e escala batem com a teoria', function () {
   var rng = seeded(909);
@@ -770,14 +762,74 @@ test('Revisão: textos e opções coerentes com cada nível', function () {
       var q = C.drills.makeQuestion(C.ear.levelById(id).skill, rng);
       ok(!q.options.some(function (o) { return /aumentad|diminut/.test(o); }), id + ': ' + q.options.join(' / '));
     });
-    var q2 = C.drills.makeQuestion(C.ear.levelById('int-id-c-1').skill, rng);
+    var q2 = C.drills.makeQuestion(C.ear.levelById('int-set-k-1').skill, rng);
     ok(!/\b1 semitons/.test(q2.explain), q2.explain);
-    var c = C.drills.makeQuestion(C.ear.levelById('int-cmp-3').skill, rng);
+    var c = C.drills.makeQuestion(C.ear.levelById('int-cmp-g-1').skill, rng);
     if (c.check.s1 === 1) s1one = true;
   }
   ok(s1one, 'a 2ª menor nunca aparece como primeiro intervalo');
   ok(!/Todos os modos/.test(C.ear.levelById('esc-id-6').title) || C.drills.makeQuestion(C.ear.levelById('esc-id-6').skill, seeded(1)).options, 'título promete todos os modos');
   ok(!/^Todos os modos$/.test(C.ear.levelById('esc-id-6').title), 'título promete todos os modos sem o lócrio');
+});
+test('Padrão de mercado: intervalos por conjuntos com nome, em três direções', function () {
+  var lists = C.ear.HUB.filter(function (c) { return c.id === 'intervalos'; })[0].types;
+  var ident = lists.filter(function (t) { return t.id === 'identificacao'; })[0].levels;
+  ok(ident.length >= 33, ident.length + ' níveis de identificação');
+  var rng = seeded(4242);
+  ident.forEach(function (lv) {
+    ok(lv.set && lv.set.length >= 2, lv.id + ' sem conjunto');
+    for (var i = 0; i < 80; i++) {
+      var q = C.drills.makeQuestion(lv.skill, rng);
+      ok(lv.set.indexOf(q.check.semis) >= 0, lv.id + ' tocou fora do conjunto: ' + q.check.semis);
+      var ev = q.audio;
+      if (lv.mode === 'harm') eq(ev.length, 1, lv.id + ' harmônico deveria tocar junto');
+      if (lv.mode === 'up') ok(ev[1].notes[0] > ev[0].notes[0], lv.id + ' deveria subir');
+      if (lv.mode === 'down') ok(ev[1].notes[0] < ev[0].notes[0], lv.id + ' deveria descer');
+      q.options.forEach(function (o) { ok(lv.set.map(function (x) { return C.ear.INT[x]; }).indexOf(o) >= 0, lv.id + ' opção fora do conjunto: ' + o); });
+    }
+  });
+  ok(/^5ª/.test(ident[0].title) && /8ª/.test(ident[0].title), 'primeiro nível deveria ser 5ª e 8ª: ' + ident[0].title);
+  var cmp = lists.filter(function (t) { return t.id === 'comparacao'; })[0].levels;
+  cmp.forEach(function (lv) {
+    for (var i = 0; i < 60; i++) {
+      var q = C.drills.makeQuestion(lv.skill, rng);
+      ok(lv.set.indexOf(q.check.s1) >= 0 && lv.set.indexOf(q.check.s2) >= 0, lv.id + ' comparação fora do conjunto');
+      eq(q.answer, q.check.s1 > q.check.s2 ? 'O primeiro' : q.check.s2 > q.check.s1 ? 'O segundo' : 'Os dois são iguais');
+    }
+  });
+});
+test('Níveis novos não reaproveitam ids de níveis antigos com outro conteúdo', function () {
+  var old = ['int-id-a-1', 'int-id-a-2', 'int-id-a-3', 'int-id-b-1', 'int-id-b-2', 'int-id-b-3', 'int-id-c-1', 'int-id-c-2', 'int-id-c-3', 'har-grau-1', 'har-grau-2', 'har-grau-3'];
+  old.forEach(function (id) { eq(C.ear.levelById(id), null, id + ' reaproveitado'); });
+});
+test('Pares de progressão: a explicação aponta o acorde que muda', function () {
+  var lv = C.ear.levelById('har-prog-0'), rng = seeded(31), seen = {};
+  for (var i = 0; i < 300; i++) {
+    var q = C.drills.makeQuestion(lv.skill, rng);
+    seen[q.answer] = q.explain;
+  }
+  ok(/1º acorde/.test(seen['II – V – I'] || seen['IV – V – I']), 'II-V-I × IV-V-I difere no 1º acorde');
+  ok(/3º acorde/.test(seen['I – VI – IV – V'] || seen['I – VI – II – V']) && !/2º/.test(seen['I – VI – IV – V'] || seen['I – VI – II – V']), 'I-VI-IV-V × I-VI-II-V difere só no 3º');
+  ok(/2º e o 3º acordes/.test(seen['I – IV – V – I'] || seen['I – V – IV – I']), 'I-IV-V-I × I-V-IV-I difere no 2º e 3º');
+});
+test('Padrão de mercado: graus um de cada vez', function () {
+  var graus = C.ear.HUB.filter(function (c) { return c.id === 'harmonia'; })[0].types.filter(function (t) { return t.id === 'graus'; })[0].levels;
+  eq(graus[0].degrees.join(','), '1,5');
+  eq(graus[graus.length - 1].degrees.length, 7);
+  for (var k = 1; k < graus.length; k++) eq(graus[k].degrees.length, graus[k - 1].degrees.length + 1, 'deveria acrescentar um grau por nível');
+  var rng = seeded(77);
+  graus.forEach(function (lv) { for (var i = 0; i < 50; i++) { var q = C.drills.makeQuestion(lv.skill, rng); ok(lv.degrees.indexOf(q.check.degree) >= 0); } });
+});
+test('Treino personalizado de intervalos: só o que foi escolhido, e fica salvo', function () {
+  var s = K.createState(TODAY);
+  s.earCustom = { intervals: [3, 4], mode: 'down' };
+  var sess = K.buildSession(s, 'custom', 'intervalos', TODAY, seeded(5));
+  eq(sess.questions.length, 12);
+  sess.questions.forEach(function (q) { ok([3, 4].indexOf(q.check.semis) >= 0); ok(q.check.down); });
+  K.recordAttempt(s, sess, sess.questions.map(function () { return true; }), 1, TODAY);
+  eq(K.levelBest(s, 'custom-intervalos'), 100);
+  var back = S.fromDocs(JSON.parse(JSON.stringify(S.toDocs(s))), TODAY);
+  eq(back.earCustom.intervals.join(','), '3,4'); eq(back.earCustom.mode, 'down');
 });
 test('Treino por nível guarda o melhor resultado de cada nível', function () {
   var s = K.createState(TODAY);
@@ -788,7 +840,7 @@ test('Treino por nível guarda o melhor resultado de cada nível', function () {
   var s2 = K.buildSession(s, 'nivel', 'acd-id-a-3', TODAY, seeded(4));
   K.recordAttempt(s, s2, s2.questions.map(function (q, i) { return i < 10; }), 60000, TODAY);
   eq(K.levelBest(s, 'acd-id-a-3'), 83);
-  eq(K.levelBest(s, 'int-id-a-1'), null);
+  eq(K.levelBest(s, 'int-set-a-1'), null);
   eq(s.drills[1].level, 'acd-id-a-3');
 });
 

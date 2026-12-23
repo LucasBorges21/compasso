@@ -30,7 +30,7 @@
     docs.meta = plain({
       kind: 'meta', schema: state.schema, createdAt: state.createdAt, settings: state.settings,
       themeOverrides: state.themeOverrides, repertoire: state.repertoire, checkpoints: state.checkpoints, evidences: state.evidences,
-      theory: state.theory
+      theory: state.theory, earCustom: state.earCustom
     });
     state.planVersions.forEach(function (v) { docs['plan_' + v.id] = plain(Object.assign({ kind: 'plan' }, v)); });
     state.ideas.forEach(function (x) { docs['idea_' + x.id] = plain(Object.assign({ kind: 'idea' }, x)); });
@@ -51,7 +51,7 @@
     var meta = docs.meta;
     var s = K.createState(meta && meta.settings ? meta.settings.startDate : today);
     if (meta) {
-      ['schema', 'createdAt', 'settings', 'themeOverrides', 'repertoire', 'checkpoints', 'evidences', 'theory'].forEach(function (k) {
+      ['schema', 'createdAt', 'settings', 'themeOverrides', 'repertoire', 'checkpoints', 'evidences', 'theory', 'earCustom'].forEach(function (k) {
         if (meta[k] !== undefined) s[k] = plain(meta[k]);
       });
       if (!meta.theory) delete s.theory;   /* dados de antes da trilha: ela começa hoje, sem semanas retroativas */
