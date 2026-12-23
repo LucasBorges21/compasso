@@ -906,3 +906,11 @@ a.b-main { text-decoration: none; color: inherit; }
 .lv-text { display: grid; gap: 1px; }
 .lv-text strong { font-size: 1.05rem; }
 .staff-svg .acc { font-size: 20px; fill: var(--ink); font-family: 'Noto Music', 'Segoe UI Symbol', serif; }
+/* Padrão | Personalizado */
+.seg-tabs { display: inline-flex; gap: 4px; padding: 4px; border-radius: 999px; background: var(--surface-2); margin: 0 0 14px; }
+.seg-tabs button { border: 0; background: transparent; padding: 9px 18px; border-radius: 999px; font-weight: 700; color: var(--muted); cursor: pointer; min-height: 40px; }
+.seg-tabs button.on { background: var(--band); color: var(--on-band); }
+.custom-panel { background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r-lg); padding: 16px; }
+.custom-head { display: flex; gap: 14px; align-items: center; }
+.custom-label { font-weight: 700; margin: 16px 0 8px; }
+.chip-grid { display: flex; flex-wrap: wrap; gap: 8px; }

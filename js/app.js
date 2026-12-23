@@ -454,7 +454,7 @@
   function isEarTreino(arg) {
     var p = parseTreino(arg);
     if (!p) return false;
-    if (p.kind === 'livre' || p.kind === 'revisao-ouvido' || p.kind === 'nivel') return true;
+    if (p.kind === 'livre' || p.kind === 'revisao-ouvido' || p.kind === 'nivel' || p.kind === 'custom') return true;
     var u = p.unitId ? BK.unitById(p.unitId) : null;
     return !!(u && u.track === 'ouvido');
   }
@@ -477,7 +477,8 @@
     return n ? Math.round(100 * r / n) : null;
   }
   function earBackLink(se) {
-    if (se && se.level) { var lv = C.ear.levelById(se.level); return '#ouvido-' + lv.cat + '-' + lv.type; }
+    if (se && se.level && /^custom-/.test(se.level)) return '#ouvido-intervalos-identificacao';
+    if (se && se.level) { var lv = C.ear.levelById(se.level); if (lv) return '#ouvido-' + lv.cat + '-' + lv.type; }
     if (se && se.kind === 'livre') return '#ouvido';
     return '#ouvido-trilha';
   }
@@ -538,12 +539,36 @@
     });
     return h + '</div>';
   }
+  /* Treino personalizado: o usuário escolhe os intervalos e a direção. */
+  function customPanel() {
+    var cfg = state.earCustom || { intervals: [4, 7, 12], mode: 'up' }, best = K.levelBest(state, 'custom-intervalos');
+    var h = '<section class="custom-panel"><div class="custom-head">' + (best == null ? '<span class="lv-empty">' + earIcon('id') + '</span>' : ring(best, String(best), true)) +
+      '<div><strong>Seu treino</strong><p class="muted small">Marque pelo menos dois intervalos. A escolha fica salva na sua conta.</p></div></div>' +
+      '<p class="custom-label">Intervalos</p><div class="chip-grid">';
+    for (var x = 1; x <= 12; x++) {
+      var on = cfg.intervals.indexOf(x) >= 0;
+      h += '<button class="chip' + (on ? ' on' : '') + '" aria-pressed="' + on + '" data-act="ear-custom-int" data-id="' + x + '">' + esc(C.ear.INT[x]) + '</button>';
+    }
+    h += '</div><p class="custom-label">Direção</p><div class="chip-grid">';
+    ['up', 'down', 'harm', 'mixed'].forEach(function (m) {
+      h += '<button class="chip' + (cfg.mode === m ? ' on' : '') + '" aria-pressed="' + (cfg.mode === m) + '" data-act="ear-custom-mode" data-id="' + m + '">' + esc(C.ear.MODE_SUB[m]) + '</button>';
+    });
+    var ready = cfg.intervals.length >= 2;
+    return h + '</div><div class="actions">' + (ready ? '<a class="btn primary" href="#treino-custom-intervalos">Treinar ' + cfg.intervals.length + ' intervalos</a>' : '<span class="muted">Escolha mais um intervalo para treinar.</span>') + '</div></section>';
+  }
   function viewEarLevels(catId, typeId) {
     var cat = C.ear.HUB.filter(function (c) { return c.id === catId; })[0];
     var tp = cat && cat.types.filter(function (x) { return x.id === typeId; })[0];
     if (!tp) return '<p><a class="link" href="#ouvido">‹ Ouvido</a></p>';
     var h = '<header class="page-head"><a class="link" href="#ouvido-' + cat.id + '">‹ ' + esc(cat.label) + '</a><h1>' + esc(tp.label) + '</h1>' +
-      '<p class="theme">Cada nível tem 12 questões. O anel mostra seu melhor resultado.</p></header><ul class="level-list">';
+      '<p class="theme">Cada nível tem 12 questões. O anel mostra seu melhor resultado.</p></header>';
+    if (tp.custom) {
+      var tab = ui.earTab || 'padrao';
+      h += '<div class="seg-tabs" role="tablist"><button role="tab" aria-selected="' + (tab === 'padrao') + '" class="' + (tab === 'padrao' ? 'on' : '') + '" data-act="ear-tab" data-id="padrao">Padrão</button>' +
+        '<button role="tab" aria-selected="' + (tab === 'personalizado') + '" class="' + (tab === 'personalizado' ? 'on' : '') + '" data-act="ear-tab" data-id="personalizado">Personalizado</button></div>';
+      if (tab === 'personalizado') return h + customPanel();
+    }
+    h += '<ul class="level-list">';
     tp.levels.forEach(function (lv) {
       var b = K.levelBest(state, lv.id);
       h += '<li><a href="#treino-nivel-' + lv.id + '">' + (b == null ? '<span class="lv-empty">' + earIcon('id') + '</span>' : ring(b, String(b), true)) +
@@ -586,9 +611,10 @@
   }
 
   /* ---------- Tela de treino ---------- */
-  var KIND_TITLE = { treino: 'Treino', prova: 'Prova da unidade', revisao: 'Revisão de teoria', 'revisao-ouvido': 'Revisão de percepção', nivelamento: 'Teste de nivelamento', livre: 'Treino livre' };
+  var KIND_TITLE = { treino: 'Treino', prova: 'Prova da unidade', revisao: 'Revisão de teoria', 'revisao-ouvido': 'Revisão de percepção', nivelamento: 'Teste de nivelamento', livre: 'Treino livre', custom: 'Treino personalizado' };
   function parseTreino(arg) {
     if (arg === 'nivelamento' || arg === 'revisao' || arg === 'revisao-ouvido') return { kind: arg, unitId: null };
+    if (arg === 'custom-intervalos') return { kind: 'custom', unitId: null, level: 'custom-intervalos' };
     var nv = String(arg || '').match(/^nivel-(.+)$/);
     if (nv && C.ear.levelById(nv[1])) return { kind: 'nivel', unitId: null, level: nv[1] };
     var lv = String(arg || '').match(/^livre-(.+)$/);
@@ -627,7 +653,7 @@
     if (!p) return '<header class="page-head"><h1>Treino não encontrado</h1></header><p><a class="link" href="#hoje">Voltar para hoje</a></p>';
     var key = location.hash;
     if (!ui.session || ui.session.key !== key) {
-      var sess = K.buildSession(state, p.kind, p.kind === 'livre' ? p.category : p.kind === 'nivel' ? p.level : p.unitId, today());
+      var sess = K.buildSession(state, p.kind, p.kind === 'livre' ? p.category : p.kind === 'nivel' ? p.level : p.kind === 'custom' ? 'intervalos' : p.unitId, today());
       ui.session = { key: key, kind: p.kind, unitId: p.unitId, category: p.category || null, level: p.level || null, questions: sess.questions, i: 0, answers: [], chosen: null, start: Date.now(), result: null, entry: [], played: -1 };
     }
     var se = ui.session, unit = se.unitId ? BK.unitById(se.unitId) : null;
@@ -696,7 +722,7 @@
   /* Bloco de teoria de hoje que corresponde ao treino, para somar os minutos. */
   function todaysTheoryBlock(se, unit) {
     var t = today();
-    var want = se.kind === 'revisao' ? 'revisao' : se.kind === 'revisao-ouvido' ? 'revisao-ouvido' : se.kind === 'nivelamento' ? 'altura' : (se.kind === 'livre' || se.kind === 'nivel') ? 'ouvido' : unit.track;
+    var want = se.kind === 'revisao' ? 'revisao' : se.kind === 'revisao-ouvido' ? 'revisao-ouvido' : se.kind === 'nivelamento' ? 'altura' : (se.kind === 'livre' || se.kind === 'nivel' || se.kind === 'custom') ? 'ouvido' : unit.track;
     return K.planFor(state, t).map(function (b) { return withTheory(b, t); }).filter(function (b) { return b.theory && b.theory.track === want; })[0] || null;
   }
   function treinoResult(se, unit, title) {
@@ -736,7 +762,7 @@
       var blk = todaysTheoryBlock(se, unit);
       h += '<div class="actions">' + (blk
         ? '<button class="btn primary" data-act="log-drill">Somar ' + mins + ' min ao bloco “' + esc(blk.title) + '” de hoje</button>'
-        : '<button class="btn primary" data-act="log-drill">Registrar ' + mins + ' min de ' + (se.kind === 'livre' || se.kind === 'revisao-ouvido' || se.kind === 'nivel' ? 'percepção' : 'teoria') + ' hoje</button>') + '</div>';
+        : '<button class="btn primary" data-act="log-drill">Registrar ' + mins + ' min de ' + (/^(livre|revisao-ouvido|nivel|custom)$/.test(se.kind) ? 'percepção' : 'teoria') + ' hoje</button>') + '</div>';
     } else h += '<p class="muted">Minutos registrados.</p>';
     h += '<div class="actions"><button class="btn" data-act="restart-session">' + (se.kind === 'nivelamento' ? 'Refazer o teste' : 'Treinar de novo') + '</button>' +
       (earBack ? '<a class="btn ghost" href="' + earBackLink(se) + '">Voltar ao Ouvido</a>' : '<a class="btn ghost" href="#hoje">Voltar para hoje</a>') + '</div></section>';
@@ -1551,6 +1577,14 @@
         case 'dismiss': K.dismiss(state, date, id); commit('Dispensado.'); break;
         case 'remove-extra': K.removeExtra(state, date, id); commit('Tirado de hoje.'); break;
         case 'cancel-confirm': ui.confirm = null; render(); break;
+        case 'ear-tab': ui.earTab = id; render(); break;
+        case 'ear-custom-int': {
+          var cfgI = state.earCustom = state.earCustom || { intervals: [4, 7, 12], mode: 'up' }, xi = +id, at = cfgI.intervals.indexOf(xi);
+          if (at >= 0) cfgI.intervals.splice(at, 1); else cfgI.intervals.push(xi);
+          cfgI.intervals.sort(function (a, b) { return a - b; });
+          save(); render(); break;
+        }
+        case 'ear-custom-mode': { (state.earCustom = state.earCustom || { intervals: [4, 7, 12], mode: 'up' }).mode = id; save(); render(); break; }
         case 'hear': if (ui.session) playQuestion(ui.session.questions[ui.session.i]); break;
         case 'key-tap': {
           var sk = ui.session;
