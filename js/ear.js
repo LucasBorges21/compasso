@@ -215,5 +215,187 @@
     progressoes: { label: 'Progressões', units: ['o-prog-1', 'o-prog-2'] },
     ditado: { label: 'Ditado melódico', units: ['o-ditado'] }
   };
-  C.ear = { SKILLS: SKILLS, INT: INT, nameIn: nameIn, CATEGORIES: CATEGORIES };
+
+  /* =========================================================
+     OUVIDO POR NÍVEIS (catálogo da aba Ouvido)
+     ========================================================= */
+  var MODE_SUB = { up: 'Subindo', down: 'Descendo', harm: 'Harmônico', mixed: 'Subindo e descendo' };
+  function intervalModeQ(rng, set, mode) {
+    var semis = pick(set, rng), m = mode === 'mixed' ? (rng() < 0.5 ? 'up' : 'down') : mode;
+    var a = m === 'down' ? 64 + Math.floor(rng() * 10) : 52 + Math.floor(rng() * 12), b = m === 'down' ? a - semis : a + semis;
+    var label = INT[semis];
+    var near = [semis - 2, semis - 1, semis + 1, semis + 2].filter(function (x) { return set.indexOf(x) >= 0; }).map(function (x) { return INT[x]; });
+    var audio = m === 'harm' ? [ev([Math.min(a, b), Math.max(a, b)], 0, 1.6)] : [ev([a], 0, 0.9), ev([b], 0.9, 1.1)];
+    var tip = (m === 'up' && TIP[semis]) || 'Compare com o intervalo vizinho: meio tom de diferença muda a cor.';
+    return Q(rng, m === 'harm' ? 'Que intervalo soou (as duas notas juntas)?' : 'Que intervalo você ouviu?', label,
+      opts(rng, label, near.length >= 3 ? near : set.map(function (x) { return INT[x]; }), Math.min(4, set.length)),
+      (m === 'harm' ? 'As duas notas soaram juntas, a ' : m === 'down' ? 'Desceu ' : 'Subiu ') + semis + ' semitons: ' + label + '. ' + tip, audio,
+      { check: { semis: semis, down: m === 'down' } });
+  }
+  /* Comparação: dois intervalos seguidos; qual é maior? */
+  function compareQ(rng, minD, maxD, mode) {
+    var s1, s2, tries = 0, equal = rng() < 0.12;
+    do { s1 = 2 + Math.floor(rng() * 11); s2 = equal ? s1 : s1 + (rng() < 0.5 ? -1 : 1) * (minD + Math.floor(rng() * (maxD - minD + 1))); } while ((s2 < 1 || s2 > 12) && ++tries < 50);
+    if (s2 < 1 || s2 > 12) { s1 = 5; s2 = 5 + minD; }
+    var r1 = 52 + Math.floor(rng() * 8), r2 = 52 + Math.floor(rng() * 8);
+    var pair = function (r, x, t0) { return mode === 'harm' ? [ev([r, r + x], t0, 1.2)] : [ev([r], t0, 0.7), ev([r + x], t0 + 0.7, 0.8)]; };
+    var audio = pair(r1, s1, 0).concat(pair(r2, s2, 2.2));
+    var ans = s1 > s2 ? 'O primeiro' : s2 > s1 ? 'O segundo' : 'Os dois são iguais';
+    return Q(rng, 'Dois intervalos' + (mode === 'harm' ? ', com as notas juntas' : '') + '. Qual é o maior?', ans, shuffle(['O primeiro', 'O segundo', 'Os dois são iguais'], rng),
+      'O primeiro foi ' + INT[s1] + ' e o segundo, ' + INT[s2] + '.', audio, { check: { s1: s1, s2: s2 } });
+  }
+  CHORD['Sus2'] = [0, 2, 7]; CHORD['Sus4'] = [0, 5, 7];
+  CHORD_TIP['Sus2'] = 'Sus2: sem terça, com a 2ª no lugar; som aberto e neutro.';
+  CHORD_TIP['Sus4'] = 'Sus4: sem terça, com a 4ª no lugar; pede para resolver na terça.';
+  function chordModeQ(rng, names, mode) {
+    var name = pick(names, rng), shape = CHORD[name], r = 48 + Math.floor(rng() * 12);
+    var notes = shape.map(function (x) { return r + x; });
+    var seq = mode === 'down' ? notes.slice().reverse() : notes;
+    var audio = mode === 'harm' ? [ev(notes, 0, 1.9)] : seq.map(function (m, i) { return ev([m], i * 0.5, 0.55); });
+    var how = { up: 'arpejado subindo', down: 'arpejado descendo', harm: 'com as notas juntas' }[mode];
+    return Q(rng, 'Que acorde é este? (' + how + ')', name, opts(rng, name, names, Math.min(4, names.length)), CHORD_TIP[name], audio,
+      { check: { rootMidi: r, shape: shape.join(',') } });
+  }
+  function scaleDirQ(rng, names, dir) {
+    var name = pick(names, rng), r = 55 + Math.floor(rng() * 8);
+    var notes = SCALES[name].map(function (x) { return r + x; });
+    if (dir === 'down') notes = notes.slice().reverse();
+    var audio = [ev([r - 12, r], 0, 0.6)].concat(notes.map(function (m, i) { return ev([m], 0.7 + i * 0.32, 0.36); }));
+    return Q(rng, 'Que escala é esta? (' + (dir === 'down' ? 'descendo' : 'subindo') + ')', name, opts(rng, name, names, Math.min(4, names.length)), SCALE_TIP[name], audio,
+      { check: { root: r, name: name } });
+  }
+  function ditadoN(rng, n) {
+    var q = ditadoQ(rng);
+    if (n === 4) return q;
+    var key = q.key, t = tonicMidi(key), top = t + 12, degs = [0];
+    for (var i = 0; i < n - 1; i++) {
+      var prev = degs[degs.length - 1], next;
+      do { next = prev + pick([-2, -1, -1, 1, 1, 2, 3, -3], rng); } while (next < 0 || next > 7);
+      degs.push(next);
+    }
+    var seq = degs.map(function (d) { return top + (d === 7 ? 12 : MAJOR[d]); });
+    var names = seq.map(function (m) { return nameIn(m, key) + (m >= top + 12 ? ' agudo' : ''); });
+    var audio = cadence(t, 0).concat(seq.map(function (m, j) { return ev([m], 3.5 + j * 0.8, 0.8, { melody: true }); }));
+    return Q(rng, 'Ouça a cadência e a melodia de ' + n + ' notas em ' + T.keyName(key) + '. A primeira é a tônica, ' + nameIn(top, key) + '. Toque a melodia no teclado.',
+      names.join(', '), [names.join(', ')], 'A melodia era ' + names.join(', ') + '.', audio,
+      { input: 'keyboard', answerSeq: seq, keyRange: [top, top + 12], key: key });
+  }
+
+  /* ---------- leitura na pauta (sem som) ---------- */
+  var READ_ROOTS = { sol: ['C', 'D', 'E', 'F', 'G', 'A', 'Bb', 'Eb'], fa: ['C', 'D', 'E', 'F', 'G', 'A', 'Bb'] };
+  function placed(rootLetterAbs, n) { return { l: n.l, a: n.a, oct: Math.floor(rootLetterAbs / 7) }; }
+  function readIntervalQ(rng, clef, withAlt) {
+    var root = T.note(pick(READ_ROOTS[clef], rng)), base = clef === 'sol' ? 4 * 7 + 1 : 2 * 7 + 4;   /* Ré4 ou Sol2 */
+    var abs1 = base + ((root.l - base % 7) + 7) % 7 + (rng() < 0.4 ? 0 : 0);
+    var nums = [2, 3, 4, 5, 6, 7, 8], number = pick(nums, rng), quals = { 2: ['M', 'm'], 3: ['M', 'm'], 4: ['J'], 5: ['J'], 6: ['M', 'm'], 7: ['M', 'm'], 8: ['J'] }[number];
+    if (withAlt) quals = quals.concat({ 2: ['A'], 3: ['d'], 4: ['A', 'd'], 5: ['A', 'd'], 6: ['A'], 7: ['d'], 8: [] }[number]);
+    var q, top, tries = 0;
+    do { q = pick(quals, rng); top = T.intervalUp(root, number, q); } while (Math.abs(top.a) > 1 && ++tries < 30);   /* sem dobrados */
+    if (Math.abs(top.a) > 1) { q = quals[0]; top = T.intervalUp(root, number, q); }
+    var n1 = { l: root.l, a: root.a, oct: Math.floor(abs1 / 7) }, abs2 = abs1 + number - 1, n2 = { l: top.l, a: top.a, oct: Math.floor(abs2 / 7) };
+    var label = T.intervalName(n1, n2, number === 8 ? 1 : 0).label;
+    var pool = [];
+    [number - 1, number, number + 1].forEach(function (x) { if (x >= 2 && x <= 8) ['M', 'm', 'J', 'A', 'd'].forEach(function (qq) { try { T.intervalUp(root, x, qq); pool.push(T.intervalLabel(x, qq)); } catch (e) { /* qualidade inexistente */ } }); });
+    return Q(rng, 'Que intervalo está escrito na pauta?', label, opts(rng, label, pool, 4),
+      'Conte as linhas e espaços: ' + number + ' notas de ' + T.pt(n1) + ' até ' + T.pt(n2) + '. Os acidentes definem a qualidade: ' + label + '.',
+      null, { staff: { clef: clef, notes: [n1, n2] } });
+  }
+  var READ_CHORDS = { 'Maior': '', 'Menor': 'm', 'Diminuto': '°', 'Aumentado': '(#5)', 'Maior com 7ª maior (7M)': '7M', 'Dominante (7)': '7', 'Menor com 7ª (m7)': 'm7', 'Meio-diminuto (m7(b5))': 'm7(b5)' };
+  function readChordQ(rng, names) {
+    var name = pick(names, rng), quality = READ_CHORDS[name], rootName = pick(['C', 'D', 'E', 'F', 'G', 'A', 'Bb'], rng), root = T.note(rootName);
+    var base = 4 * 7 + 0, abs = base + root.l;
+    var ns = T.chordNotes(rootName, quality).map(function (n, i) { var a = abs + 2 * i; return { l: n.l, a: n.a, oct: Math.floor(a / 7) }; });
+    return Q(rng, 'Que acorde está escrito na pauta?', name, opts(rng, name, names, Math.min(4, names.length)),
+      'Notas de baixo para cima: ' + ns.map(T.pt).join(', ') + '. ' + (CHORD_TIP[name] || ''), null,
+      { staff: { clef: 'sol', notes: ns, stack: true }, check: { root: rootName, quality: quality } });
+  }
+  var READ_SCALES = { 'Maior': ['maior'], 'Menor natural': ['menor', 'natural'], 'Menor harmônica': ['menor', 'harmonica'], 'Menor melódica': ['menor', 'melodica'] };
+  function readScaleQ(rng, names) {
+    var name = pick(names, rng), rootName = pick(['C', 'D', 'E', 'F', 'G', 'A'], rng), spec = READ_SCALES[name];
+    var sc = spec[0] === 'maior' ? T.majorScale(rootName) : T.minorScale(rootName, spec[1]);
+    sc = sc.concat([sc[0]]);
+    var abs = 4 * 7 + T.note(rootName).l;
+    var ns = sc.map(function (n, i) { var a = abs + i; return { l: n.l, a: n.a, oct: Math.floor(a / 7) }; });
+    return Q(rng, 'Que escala está escrita na pauta?', name, opts(rng, name, names, 4),
+      'Olhe o 3º, o 6º e o 7º grau: ' + ns.map(T.pt).join(', ') + '.', null,
+      { staff: { clef: 'sol', notes: ns }, check: { notes: ns.map(T.pt) } });
+  }
+
+  /* ---------- catálogo ---------- */
+  function L(id, title, sub, gen) { return { id: id, title: title, sub: sub, gen: gen }; }
+  var I3 = [4, 7, 12], I6 = [2, 3, 4, 5, 7, 12], IALL = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+  function modes3(prefix, title, fn) {
+    return ['up', 'down', 'harm'].map(function (m, i) { return L(prefix + '-' + (i + 1), title, MODE_SUB[m], function (r) { return fn(r, m); }); });
+  }
+  var TRIADS = ['Maior', 'Menor', 'Diminuto', 'Aumentado', 'Sus2', 'Sus4'];
+  var TETRADS = ['Maior com 7ª maior (7M)', 'Dominante (7)', 'Menor com 7ª (m7)', 'Meio-diminuto (m7(b5))'];
+  var HUB = [
+    { id: 'intervalos', label: 'Intervalos', icon: 'int', types: [
+      { id: 'comparacao', label: 'Comparação de intervalos', icon: 'cmp', levels: [
+        L('int-cmp-1', 'Intervalos bem diferentes', 'Subindo', function (r) { return compareQ(r, 4, 9, 'up'); }),
+        L('int-cmp-2', 'Intervalos próximos', 'Subindo', function (r) { return compareQ(r, 2, 3, 'up'); }),
+        L('int-cmp-3', 'Meio tom de diferença', 'Subindo', function (r) { return compareQ(r, 1, 1, 'up'); }),
+        L('int-cmp-4', 'Intervalos próximos', 'Harmônico', function (r) { return compareQ(r, 2, 3, 'harm'); }),
+        L('int-cmp-5', 'Meio tom de diferença', 'Harmônico', function (r) { return compareQ(r, 1, 1, 'harm'); })] },
+      { id: 'identificacao', label: 'Identificação de intervalos', icon: 'id', levels: []
+        .concat(modes3('int-id-a', '3ª maior, 5ª e 8ª', function (r, m) { return intervalModeQ(r, I3, m); }))
+        .concat(modes3('int-id-b', '2ª, 3ª, 4ª, 5ª e 8ª', function (r, m) { return intervalModeQ(r, I6, m); }))
+        .concat(modes3('int-id-c', 'Todos os intervalos', function (r, m) { return intervalModeQ(r, IALL, m); }))
+        .concat([L('int-id-d', 'Todos os intervalos', 'Subindo e descendo', function (r) { return intervalModeQ(r, IALL, 'mixed'); })]) },
+      { id: 'leitura', label: 'Leitura de intervalo', icon: 'read', levels: [
+        L('int-read-1', 'Justos, maiores e menores', 'Clave de Sol', function (r) { return readIntervalQ(r, 'sol', false); }),
+        L('int-read-2', 'Com aumentados e diminutos', 'Clave de Sol', function (r) { return readIntervalQ(r, 'sol', true); }),
+        L('int-read-3', 'Justos, maiores e menores', 'Clave de Fá', function (r) { return readIntervalQ(r, 'fa', false); })] }] },
+    { id: 'acordes', label: 'Acordes', icon: 'chord', types: [
+      { id: 'identificacao', label: 'Identificação de acordes', icon: 'id', levels: []
+        .concat(modes3('acd-id-a', 'Tríades maiores e menores', function (r, m) { return chordModeQ(r, ['Maior', 'Menor'], m); }))
+        .concat(modes3('acd-id-b', 'Tríades aumentadas e diminutas', function (r, m) { return chordModeQ(r, ['Aumentado', 'Diminuto'], m); }))
+        .concat(modes3('acd-id-c', 'Tríades sus2 e sus4', function (r, m) { return chordModeQ(r, ['Sus2', 'Sus4'], m); }))
+        .concat(modes3('acd-id-d', 'Todas as tríades', function (r, m) { return chordModeQ(r, TRIADS, m); }))
+        .concat(modes3('acd-id-e', 'Tétrades', function (r, m) { return chordModeQ(r, TETRADS, m); })) },
+      { id: 'inversoes', label: 'Inversões', icon: 'inv', levels: [
+        L('acd-inv-1', 'Tríades maiores', 'Arpejo e junto', function (r) { return SKILLS['ouvido-inversao'].gen(r); })] },
+      { id: 'leitura', label: 'Leitura de acordes', icon: 'read', levels: [
+        L('acd-read-1', 'Tríades', 'Clave de Sol', function (r) { return readChordQ(r, ['Maior', 'Menor', 'Diminuto', 'Aumentado']); }),
+        L('acd-read-2', 'Tétrades', 'Clave de Sol', function (r) { return readChordQ(r, TETRADS); })] }] },
+    { id: 'escalas', label: 'Escalas e modos', icon: 'scale', types: [
+      { id: 'identificacao', label: 'Identificação de escalas', icon: 'id', levels: [
+        L('esc-id-1', 'Maior e menor natural', 'Subindo', function (r) { return scaleDirQ(r, ['Maior', 'Menor natural'], 'up'); }),
+        L('esc-id-2', 'Maior e menor natural', 'Descendo', function (r) { return scaleDirQ(r, ['Maior', 'Menor natural'], 'down'); }),
+        L('esc-id-3', 'Maior e as três menores', 'Subindo', function (r) { return scaleDirQ(r, ['Maior', 'Menor natural', 'Menor harmônica', 'Menor melódica'], 'up'); }),
+        L('esc-id-4', 'Modos maiores', 'Subindo', function (r) { return scaleDirQ(r, ['Maior', 'Lídio', 'Mixolídio'], 'up'); }),
+        L('esc-id-5', 'Modos menores', 'Subindo', function (r) { return scaleDirQ(r, ['Menor natural', 'Dórico', 'Frígio'], 'up'); }),
+        L('esc-id-6', 'Todos os modos', 'Subindo', function (r) { return scaleDirQ(r, ['Maior', 'Dórico', 'Frígio', 'Lídio', 'Mixolídio', 'Menor natural'], 'up'); })] },
+      { id: 'leitura', label: 'Leitura de escala', icon: 'read', levels: [
+        L('esc-read-1', 'Maior e as três menores', 'Clave de Sol', function (r) { return readScaleQ(r, ['Maior', 'Menor natural', 'Menor harmônica', 'Menor melódica']); })] }] },
+    { id: 'harmonia', label: 'Harmonia', icon: 'harm', types: [
+      { id: 'graus', label: 'Graus na tonalidade', icon: 'deg', levels: [
+        L('har-grau-1', 'Graus 1, 3 e 5', 'Depois da cadência', function (r) { return degreeQ(r, [1, 3, 5]); }),
+        L('har-grau-2', 'Graus 1 a 5', 'Depois da cadência', function (r) { return degreeQ(r, [1, 2, 3, 4, 5]); }),
+        L('har-grau-3', 'Todos os graus', 'Depois da cadência', function (r) { return degreeQ(r, [1, 2, 3, 4, 5, 6, 7]); })] },
+      { id: 'progressoes', label: 'Progressões', icon: 'prog', levels: [
+        L('har-prog-1', 'Progressões conhecidas', 'I-IV-V-I, II-V-I…', progQ1),
+        L('har-prog-2', 'Grau de cada acorde', 'Quatro acordes', progQ2)] }] },
+    { id: 'melodia', label: 'Melodia', icon: 'mel', types: [
+      { id: 'contorno', label: 'Altura e contorno', icon: 'cont', levels: [
+        L('mel-alt-1', 'Mais agudo ou mais grave', 'Duas notas', alturaQ),
+        L('mel-alt-2', 'Contorno', 'Três notas', contornoQ)] },
+      { id: 'ditado', label: 'Ditado melódico', icon: 'dict', levels: [
+        L('mel-dit-3', 'Ditado de 3 notas', 'Com cadência', function (r) { return ditadoN(r, 3); }),
+        L('mel-dit-4', 'Ditado de 4 notas', 'Com cadência', function (r) { return ditadoN(r, 4); }),
+        L('mel-dit-5', 'Ditado de 5 notas', 'Com cadência', function (r) { return ditadoN(r, 5); })] }] }
+  ];
+  var LEVELS = {};
+  HUB.forEach(function (cat) {
+    cat.types.forEach(function (tp) {
+      tp.levels.forEach(function (lv) {
+        lv.skill = 'ouvido-n-' + lv.id; lv.cat = cat.id; lv.type = tp.id;
+        LEVELS[lv.id] = lv;
+        C.drills.SKILLS[lv.skill] = { label: tp.label + ': ' + lv.title + ' (' + lv.sub.toLowerCase() + ')', gen: lv.gen };
+      });
+    });
+  });
+  function levelById(id) { return LEVELS[id] || null; }
+
+  C.ear = { SKILLS: SKILLS, INT: INT, nameIn: nameIn, CATEGORIES: CATEGORIES, HUB: HUB, levelById: levelById };
 })(typeof window !== 'undefined' ? window : globalThis);

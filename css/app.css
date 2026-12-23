@@ -870,3 +870,39 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); backgro
 .ear-cat:hover { border-color: var(--accent); }
 .ear-cat strong { font-size: 1.02rem; }
 a.b-main { text-decoration: none; color: inherit; }
+
+/* ---------- Ouvido em níveis ---------- */
+.ear-home .rings { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 18px; text-align: center; }
+.ear-home .rings div { display: grid; justify-items: center; gap: 4px; }
+.ear-home .rings span { font-size: 0.8rem; color: var(--on-band-muted); }
+.ring { width: 76px; height: 76px; }
+.ring.small { width: 50px; height: 50px; flex: none; }
+.ring-track { fill: none; stroke: rgba(127, 140, 140, 0.28); stroke-width: 6; }
+.ring-fill { fill: none; stroke: var(--brass); stroke-width: 6; stroke-linecap: round; }
+.ring text { fill: currentColor; font-family: var(--display); font-weight: 800; font-size: 17px; text-anchor: middle; }
+.ring.small text { font-size: 13px; }
+.ring.small .ring-fill { stroke: var(--ok); }
+.ear-home .ring text { fill: #fff; }
+.ear-row { display: flex; align-items: center; gap: 14px; padding: 14px 16px; margin: 10px 0; border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--rule); text-decoration: none; color: var(--ink); }
+.ear-row:hover { border-color: var(--accent); }
+.ear-row.guided { margin-top: -26px; position: relative; z-index: 1; box-shadow: var(--shadow); }
+.ear-row-text { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.ear-row-text strong { font-size: 1.05rem; }
+.ear-ico { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--accent-soft); color: var(--band); flex: none; }
+.ear-ico svg, .ear-circle svg, .lv-empty svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.chev { font-size: 1.6rem; color: var(--muted); line-height: 1; }
+.ear-h2 { font-size: 1.2rem; margin: 22px 0 4px; }
+.ear-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 12px; margin-top: 8px; }
+@media (min-width: 700px) { .ear-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.ear-tile { display: grid; justify-items: center; gap: 6px; text-align: center; text-decoration: none; color: var(--ink); padding: 6px; border-radius: var(--r-lg); }
+.ear-tile strong { font-size: 1rem; line-height: 1.25; }
+.ear-circle { width: 108px; height: 108px; border-radius: 50%; display: grid; place-items: center; background: var(--band); color: var(--brass); box-shadow: inset 0 0 0 4px rgba(212, 169, 58, 0.45); }
+.ear-circle svg { width: 46px; height: 46px; stroke-width: 1.6; }
+.ear-tile:hover .ear-circle { box-shadow: inset 0 0 0 4px var(--brass); }
+.level-list { list-style: none; margin: 0; padding: 0; }
+.level-list a { display: flex; align-items: center; gap: 16px; padding: 12px 4px; border-bottom: 1px solid var(--rule); text-decoration: none; color: var(--ink); }
+.level-list li:last-child a { border-bottom: 0; }
+.lv-empty { width: 50px; height: 50px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-2); color: var(--muted); flex: none; }
+.lv-text { display: grid; gap: 1px; }
+.lv-text strong { font-size: 1.05rem; }
+.staff-svg .acc { font-size: 20px; fill: var(--ink); font-family: 'Noto Music', 'Segoe UI Symbol', serif; }

@@ -606,8 +606,8 @@ test('Questões de ouvido são válidas e tocáveis', function () {
   ks.forEach(function (sk) {
     for (var i = 0; i < 300; i++) {
       var q = C.drills.makeQuestion(sk, rng);
-      ok(q.audio && q.audio.length, sk + ' sem áudio');
-      q.audio.forEach(function (ev) {
+      ok((q.audio && q.audio.length) || q.staff, sk + ' sem áudio nem pauta');
+      (q.audio || []).forEach(function (ev) {
         ok(ev.at >= 0 && ev.dur > 0, sk + ' evento sem tempo');
         ev.notes.forEach(function (m) { ok(m >= 36 && m <= 96 && Math.round(m) === m, sk + ' nota fora da faixa: ' + m); });
       });
@@ -712,6 +712,67 @@ test('Treino da unidade da semana marca o bloco de percepção do dia; treino li
   eq(K.earBlockFor(s, fri, 'prova', unit).id, 'sex-t2');
   eq(K.earBlockFor(s, sun, 'revisao-ouvido', null).id, 'dom-t2');
   eq(K.earBlockFor(s, '2026-12-19', 'treino', unit), null, 'sábado não tem bloco de percepção');
+});
+
+console.log('\nOuvido por níveis');
+test('Catálogo do Ouvido: categorias, tipos e níveis com questões válidas', function () {
+  var hub = C.ear.HUB, ids = {};
+  ok(hub.length >= 5);
+  hub.forEach(function (cat) {
+    ok(cat.types.length >= 1, cat.id);
+    cat.types.forEach(function (tp) {
+      ok(tp.levels.length >= 1, cat.id + '/' + tp.id);
+      tp.levels.forEach(function (lv) {
+        ok(/^[a-z0-9-]+$/.test(lv.id), 'id inválido para endereço: ' + lv.id);
+        ok(!ids[lv.id], 'nível repetido: ' + lv.id); ids[lv.id] = 1;
+        ok(C.drills.SKILLS[lv.skill], 'nível sem gerador: ' + lv.id);
+        var rng = seeded(lv.id.length * 31);
+        for (var i = 0; i < 60; i++) {
+          var q = C.drills.makeQuestion(lv.skill, rng);
+          if (q.input === 'keyboard') continue;
+          ok(q.options.indexOf(q.answer) >= 0 && new Set(q.options).size === q.options.length && q.options.length >= 2, lv.id + ' opções');
+          ok((q.audio && q.audio.length) || q.staff, lv.id + ' sem som nem pauta');
+        }
+      });
+    });
+  });
+  ok(C.ear.levelById('int-id-a-1'));
+});
+test('Comparação de intervalos aponta o maior', function () {
+  var rng = seeded(808);
+  for (var i = 0; i < 300; i++) {
+    var q = C.drills.makeQuestion(C.ear.levelById('int-cmp-3').skill, rng);
+    var want = q.check.s1 > q.check.s2 ? 'O primeiro' : q.check.s2 > q.check.s1 ? 'O segundo' : 'Os dois são iguais';
+    eq(q.answer, want); ok(Math.abs(q.check.s1 - q.check.s2) <= 1);
+  }
+});
+test('Leitura na pauta: intervalo, acorde e escala batem com a teoria', function () {
+  var rng = seeded(909);
+  for (var i = 0; i < 200; i++) {
+    var q = C.drills.makeQuestion(C.ear.levelById('int-read-2').skill, rng), n = q.staff.notes;
+    var span = (n[1].oct * 7 + n[1].l) - (n[0].oct * 7 + n[0].l);
+    eq(T.intervalName(n[0], n[1], span >= 7 ? 1 : 0).label, q.answer, 'intervalo na pauta');
+    ok(n[1].oct * 7 + n[1].l > n[0].oct * 7 + n[0].l, 'segunda nota não está acima');
+    ok(n.every(function (x) { return Math.abs(x.a) <= 1; }), 'dobrado na leitura de intervalo');
+    var c = C.drills.makeQuestion(C.ear.levelById('acd-read-1').skill, rng);
+    eq(c.staff.notes.map(function (x) { return T.pc(x); }).join(','), T.chordNotes(c.check.root, c.check.quality).map(T.pc).join(','), 'acorde na pauta');
+    ok(c.staff.stack, 'acorde deve ser desenhado empilhado');
+    var e = C.drills.makeQuestion(C.ear.levelById('esc-read-1').skill, rng);
+    eq(e.staff.notes.length, 8);
+    eq(e.staff.notes.map(function (x) { return T.pt(x); }).join(' '), e.check.notes.join(' '), 'escala na pauta');
+  }
+});
+test('Treino por nível guarda o melhor resultado de cada nível', function () {
+  var s = K.createState(TODAY);
+  var sess = K.buildSession(s, 'nivel', 'acd-id-a-3', TODAY, seeded(3));
+  eq(sess.questions.length, 12);
+  ok(sess.questions.every(function (q) { return q.skill === C.ear.levelById('acd-id-a-3').skill; }));
+  K.recordAttempt(s, sess, sess.questions.map(function (q, i) { return i < 6; }), 60000, TODAY);
+  var s2 = K.buildSession(s, 'nivel', 'acd-id-a-3', TODAY, seeded(4));
+  K.recordAttempt(s, s2, s2.questions.map(function (q, i) { return i < 10; }), 60000, TODAY);
+  eq(K.levelBest(s, 'acd-id-a-3'), 83);
+  eq(K.levelBest(s, 'int-id-a-1'), null);
+  eq(s.drills[1].level, 'acd-id-a-3');
 });
 
 console.log('\nPasso a passo dos exercícios');

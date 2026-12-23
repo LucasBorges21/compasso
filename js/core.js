@@ -219,6 +219,13 @@
         while (r > pool[k].weight && k < pool.length - 1) { r -= pool[k].weight; k++; }
         qs.push(questionFrom(pool[k].unit, null, rng, seen));
       }
+    } else if (kind === 'nivel') {
+      /* nível do catálogo da aba Ouvido */
+      var lv = C.ear.levelById(unitId);
+      if (!lv) throw new Error('Nível desconhecido: ' + unitId);
+      var host = { id: null };
+      for (var z = 0; z < SESSION_SIZE.treino; z++) qs.push(questionFrom(host, lv.skill, rng, seen));
+      return { kind: kind, unitId: null, level: unitId, questions: qs };
     } else if (kind === 'livre') {
       /* treino à vontade numa categoria de ouvido, só com unidades já liberadas */
       var cat = C.ear.CATEGORIES[unitId];
@@ -256,6 +263,13 @@
     return (kind === 'treino' || kind === 'prova') && w.ouvido && unitId === w.ouvido.id ? blk : null;
   }
 
+  /* Melhor resultado (em %) de um nível do Ouvido, ou null se nunca treinado. */
+  function levelBest(state, levelId) {
+    var best = null;
+    state.drills.forEach(function (a) { if (a.level === levelId && a.total) { var p = Math.round(100 * a.right / a.total); if (best === null || p > best) best = p; } });
+    return best;
+  }
+
   /* Guarda o resultado. Prova com 90% ou mais domina a unidade; nivelamento só sugere. */
   function recordAttempt(state, session, answers, ms, today) {
     today = today || todayISO();
@@ -272,6 +286,7 @@
     var attempt = { id: uid('treino'), date: today, kind: session.kind, unitId: session.unitId, right: right, total: total, ms: Math.round(ms || 0), skills: skills, createdAt: new Date().toISOString() };
     if (session.kind === 'nivelamento') attempt.units = units;
     if (session.category) attempt.category = session.category;
+    if (session.level) attempt.level = session.level;
     state.drills.push(attempt);
     var th = state.theory, result = { attempt: attempt, mastered: false, pct: total ? right / total : 0 };
     if (session.kind === 'prova' && result.pct >= MASTERY) {
@@ -734,6 +749,6 @@
     MASTERY: MASTERY, SESSION_SIZE: SESSION_SIZE, isDone: isDone, nextUnit: nextUnit, weekUnits: weekUnits, startNextUnit: startNextUnit,
     setCurrentUnit: setCurrentUnit, buildSession: buildSession, recordAttempt: recordAttempt, applyPlacement: applyPlacement,
     skillStats: skillStats, studentContext: studentContext, validateWeekProposal: validateWeekProposal,
-    earUnlocked: earUnlocked, earBlockFor: earBlockFor
+    earUnlocked: earUnlocked, earBlockFor: earBlockFor, levelBest: levelBest
   };
 })(typeof window !== 'undefined' ? window : globalThis);
