@@ -33,6 +33,19 @@
     6: { '7M': { 6: 0, 4: 1, 3: 1, 2: 0 }, 'm7': { 6: 0, 4: 0, 3: 0, 2: 0 }, '7': { 6: 0, 4: 0, 3: 1, 2: 0 }, 'm7(b5)': { 6: 0, 4: 0, 3: 0, 2: -1 } },
     5: { '7M': { 5: 0, 4: 2, 3: 1, 2: 2 }, 'm7': { 5: 0, 4: 2, 3: 0, 2: 1 }, '7': { 5: 0, 4: 2, 3: 0, 2: 2 }, 'm7(b5)': { 5: 0, 4: 1, 3: 0, 2: 1 } }
   };
+  /* Digitação da mão esquerda em cada forma (corda -> dedo). Na corda 5, o dedo 1 faz pestana quando aparece duas vezes. */
+  var SHAPE_FINGERS = {
+    6: { '7M': { 6: 2, 4: 3, 3: 4, 2: 1 }, 'm7': { 6: 2, 4: 3, 3: 4, 2: 1 }, '7': { 6: 2, 4: 3, 3: 4, 2: 1 }, 'm7(b5)': { 6: 2, 4: 3, 3: 4, 2: 1 } },
+    5: { '7M': { 5: 1, 4: 3, 3: 2, 2: 4 }, 'm7': { 5: 1, 4: 3, 3: 1, 2: 2 }, '7': { 5: 1, 4: 3, 3: 1, 2: 4 }, 'm7(b5)': { 5: 1, 4: 3, 3: 2, 2: 4 } }
+  };
+  /* Um dedo por casa a partir da casa mais baixa (para desenhos sem digitação própria). */
+  function fingerByFrets(dots) {
+    var fr = dots.filter(function (d) { return d.fret > 0; }).map(function (d) { return d.fret; });
+    if (!fr.length) return dots;
+    var lo = Math.min.apply(null, fr);
+    dots.forEach(function (d) { if (d.fret > 0 && !d.finger) d.finger = Math.min(4, d.fret - lo + 1); });
+    return dots;
+  }
   function qualityOf(sym) { var m = sym.match(/(7M|m7\(b5\)|m7|7)$/); return m ? m[1] : null; }
   function rootOf(sym) { return T.note(sym.replace(/(7M|m7\(b5\)|m7|7)$/, '')); }
   /* Acorde na forma com fundamental na corda 6 ou 5, perto da casa-alvo. */
@@ -43,7 +56,7 @@
     var sh = SHAPES[rootString][q];
     return Object.keys(sh).map(function (s) {
       var f = rf + sh[s], midi = GUITAR[s] + f;
-      return { string: +s, fret: f, midi: midi, label: role(rp, midi) };
+      return { string: +s, fret: f, midi: midi, label: role(rp, midi), finger: SHAPE_FINGERS[rootString][q][s] };
     });
   }
   function shapeFor(sym, target) {
@@ -75,9 +88,9 @@
     var f3 = fretFor(order[0], GUITAR[3], target);
     var f2 = fretFor(order[1], GUITAR[2], f3);
     var f1 = fretFor(order[2], GUITAR[1], f3);
-    return [{ string: 3, fret: f3 }, { string: 2, fret: f2 }, { string: 1, fret: f1 }].map(function (d) {
+    return fingerByFrets([{ string: 3, fret: f3 }, { string: 2, fret: f2 }, { string: 1, fret: f1 }].map(function (d) {
       d.midi = GUITAR[d.string] + d.fret; d.label = role(rp, d.midi); return d;
-    });
+    }));
   }
 
   /* ---------- quadros ---------- */
@@ -87,13 +100,13 @@
   function sequence(inst, notes, captionFor, labelFor) {
     return notes.map(function (n, i) {
       var dots = notes.slice(0, i + 1).map(function (m, j) {
-        return { string: m.string, fret: m.fret, label: labelFor ? labelFor(m) : (m.label || ''), state: j === i ? 'on' : 'ghost' };
+        return { string: m.string, fret: m.fret, label: labelFor ? labelFor(m) : (m.label || ''), state: j === i ? 'on' : 'ghost', finger: m.finger };
       });
       return fb(inst, dots, captionFor(n, i), 1, [pluck(n.midi)]);
     });
   }
   function chordFrame(inst, shape, caption, beats) {
-    return fb(inst, shape.map(function (d) { return { string: d.string, fret: d.fret, label: d.label, state: 'on' }; }), caption, beats || 2,
+    return fb(inst, shape.map(function (d) { return { string: d.string, fret: d.fret, label: d.label, state: 'on', finger: d.finger }; }), caption, beats || 2,
       shape.slice().sort(function (a, b) { return a.midi - b.midi; }).map(function (d, i) { return { midi: d.midi, dur: 1.6, kind: 'pluck', delay: i * 0.045 }; }));
   }
 
@@ -149,15 +162,18 @@
   B['progressoes'] = function (k) { return { title: 'Progressão ' + T.twoFiveOne(k).join(' | '), bpm: 60, frames: twoFiveOneFrames(k, true) }; };
   B['ii-v-i'] = function (k) { return { title: 'II-V-I em ' + T.keyName(k), bpm: 60, frames: twoFiveOneFrames(k, false) }; };
 
+  var PIMA = { 6: 'p', 5: 'p', 4: 'p', 3: 'i', 2: 'm', 1: 'a' };   /* dedilhado clássico: polegar nos bordões */
   B['arpejos'] = function (k) {
     var f = T.harmonicField(k), sh = chordShape(f[0].cifra, 5, 4).sort(function (a, b) { return a.midi - b.midi; });
-    var up = sequence('violao', sh, function (n) { return 'Arpejo de ' + f[0].cifra + ': ' + namePt(n.midi, k) + ', a nota ' + n.label + ' do acorde.'; });
+    var up = sequence('violao', sh, function (n) { return 'Arpejo de ' + f[0].cifra + ': ' + namePt(n.midi, k) + ', a nota ' + n.label + ' do acorde, dedo ' + PIMA[n.string] + ' da mão direita.'; });
     var down = sh.slice(0, -1).reverse();
     var all = sh.concat(down);
-    return { title: 'Arpejo de ' + f[0].cifra, bpm: 72, frames: up.concat(down.map(function (n) {
-      return fb('violao', all.map(function (d) { return { string: d.string, fret: d.fret, label: d.label, state: d === n ? 'on' : 'ghost' }; }),
-        'Descendo: ' + namePt(n.midi, k) + ' (' + n.label + ').', 1, [pluck(n.midi)]);
-    })) };
+    var frames = up.concat(down.map(function (n) {
+      return fb('violao', all.map(function (d) { return { string: d.string, fret: d.fret, label: d.label, state: d === n ? 'on' : 'ghost', finger: d.finger }; }),
+        'Descendo: ' + namePt(n.midi, k) + ' (' + n.label + '), dedo ' + PIMA[n.string] + ' da mão direita.', 1, [pluck(n.midi)]);
+    }));
+    frames.forEach(function (fr) { var on = fr.dots.filter(function (d) { return d.state === 'on'; })[0]; fr.pluck = { finger: PIMA[on.string], string: on.string }; });
+    return { title: 'Arpejo de ' + f[0].cifra, bpm: 72, frames: frames };
   };
 
   B['inversoes'] = function (k) {
@@ -236,6 +252,7 @@
       for (var j = 0; j < 4; j++) frames.push(fb('baixo', [{ string: s[0], fret: 0, label: (si * 4 + j) % 2 ? 'm' : 'i', state: 'on' }],
         'Corda ' + s[1] + ': continue alternando i e m. Abafe a corda que acabou de soar.', 1, [pluck(BASS[s[0]], 1)]));
     });
+    frames.forEach(function (f, i) { f.pluck = { finger: i % 2 ? 'm' : 'i', string: f.dots[0].string }; });
     return { title: 'Alternância de dedos no baixo', bpm: 60, frames: frames };
   };
   B['baixo-mao-direita'] = B['baixo-alternancia'];
@@ -247,15 +264,15 @@
     if (rf < 2) rf += 12;
     var minor = q === 'm7' || q === 'm7(b5)';
     var third = { string: s - 1, fret: rf - (minor ? 2 : 1) }, fifth = { string: s - 1, fret: rf + (q === 'm7(b5)' ? 1 : 2) };
-    return [{ string: s, fret: rf, label: '1' }, { string: third.string, fret: third.fret, label: minor ? 'b3' : '3' }, { string: fifth.string, fret: fifth.fret, label: q === 'm7(b5)' ? 'b5' : '5' }]
-      .map(function (d) { d.midi = BASS[d.string] + d.fret; return d; });
+    return fingerByFrets([{ string: s, fret: rf, label: '1' }, { string: third.string, fret: third.fret, label: minor ? 'b3' : '3' }, { string: fifth.string, fret: fifth.fret, label: q === 'm7(b5)' ? 'b5' : '5' }]
+      .map(function (d) { d.midi = BASS[d.string] + d.fret; return d; }));
   }
   B['baixo-tonicas'] = function (k) {
     var prog = T.twoFiveOne(k), frames = [];
     prog.forEach(function (sym) {
       var t = bassChordTones(sym), order = [t[0], t[1], t[2], t[1]];
       order.forEach(function (n, i) {
-        frames.push(fb('baixo', t.map(function (d) { return { string: d.string, fret: d.fret, label: d.label, state: d === n ? 'on' : 'ghost' }; }),
+        frames.push(fb('baixo', t.map(function (d) { return { string: d.string, fret: d.fret, label: d.label, state: d === n ? 'on' : 'ghost', finger: d.finger }; }),
           sym + ': ' + ['tônica', 'terça', 'quinta', 'terça'][i] + ' (' + n.label + '). Mesmo desenho para qualquer acorde: só muda a casa.', 1, [pluck(n.midi, 0.9)]));
       });
     });
@@ -265,12 +282,12 @@
     var prog = T.twoFiveOne(k).concat([T.harmonicField(k)[0].cifra]), frames = [];
     prog.forEach(function (sym) {
       var t = bassChordTones(sym);
-      frames.push(fb('baixo', [{ string: t[0].string, fret: t[0].fret, label: '1', state: 'on' }], sym + ': uma tônica por compasso, deixando soar.', 4, [pluck(t[0].midi, 2.4)]));
+      frames.push(fb('baixo', [{ string: t[0].string, fret: t[0].fret, label: '1', state: 'on', finger: t[0].finger }], sym + ': uma tônica por compasso, deixando soar.', 4, [pluck(t[0].midi, 2.4)]));
     });
     prog.forEach(function (sym) {
       var t = bassChordTones(sym);
-      frames.push(fb('baixo', [{ string: t[0].string, fret: t[0].fret, label: '1', state: 'on' }, { string: t[2].string, fret: t[2].fret, label: '5', state: 'ghost' }], sym + ': tônica no tempo 1…', 2, [pluck(t[0].midi, 1.2)]));
-      frames.push(fb('baixo', [{ string: t[0].string, fret: t[0].fret, label: '1', state: 'ghost' }, { string: t[2].string, fret: t[2].fret, label: '5', state: 'on' }], '…e quinta no tempo 3.', 2, [pluck(t[2].midi, 1.2)]));
+      frames.push(fb('baixo', [{ string: t[0].string, fret: t[0].fret, label: '1', state: 'on', finger: t[0].finger }, { string: t[2].string, fret: t[2].fret, label: '5', state: 'ghost', finger: t[2].finger }], sym + ': tônica no tempo 1…', 2, [pluck(t[0].midi, 1.2)]));
+      frames.push(fb('baixo', [{ string: t[0].string, fret: t[0].fret, label: '1', state: 'ghost', finger: t[0].finger }, { string: t[2].string, fret: t[2].fret, label: '5', state: 'on', finger: t[2].finger }], '…e quinta no tempo 3.', 2, [pluck(t[2].midi, 1.2)]));
     });
     return { title: 'Linha de baixo: ' + prog.join(' | '), bpm: 66, frames: frames };
   };
@@ -322,7 +339,7 @@
   function kb(keys, caption, beats, sound) { return { kind: 'keyboard', keys: keys, caption: caption, beats: beats || 1, sound: sound || [] }; }
   function kbSeq(notes, captionFor) {
     return notes.map(function (n, i) {
-      return kb(notes.slice(0, i + 1).map(function (m, j) { return { midi: m.midi, label: m.finger ? String(m.finger) : '', state: j === i ? 'on' : 'ghost', hand: m.hand }; }),
+      return kb(notes.slice(0, i + 1).map(function (m, j) { return { midi: m.midi, label: m.finger ? String(m.finger) : '', finger: m.finger, state: j === i ? 'on' : 'ghost', hand: m.hand }; }),
         captionFor(n, i), 1, [{ midi: n.midi, dur: 0.7, kind: 'piano' }]);
     });
   }
@@ -395,6 +412,89 @@
   /* ---------- desenho ---------- */
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   /* Recorte de casas: calculado por grupo de quadros (cada posição de escala tem o seu). */
+  /* ---------- mãos ---------- */
+  /* Cada dedo é um grupo SVG; ao trocar de quadro ele parte da posição do quadro anterior (--dx, --dy) e chega à atual. */
+  function finger(cls, x, tip, base, label, from, width) {
+    var dx = from ? from.x - x : 0, dy = from ? from.tip - tip : 0, w = width || 13;
+    var st = (dx || dy) ? ' style="--dx:' + dx.toFixed(1) + 'px;--dy:' + dy.toFixed(1) + 'px"' : '';
+    return '<g class="' + cls + (dx || dy ? ' hand-anim' : '') + '"' + st + '>' +
+      '<line class="hf-edge" x1="' + x + '" y1="' + base + '" x2="' + x + '" y2="' + tip + '" style="stroke-width:' + (w + 2.5) + 'px"/>' +
+      '<line class="hf-skin" x1="' + x + '" y1="' + base + '" x2="' + x + '" y2="' + tip + '" style="stroke-width:' + w + 'px"/>' +
+      (label ? '<text class="hf-num" x="' + x + '" y="' + (base < tip ? Math.max(base, tip - 16) : Math.min(base, tip + 20)) + '">' + esc(label) + '</text>' : '') + '</g>';
+  }
+  /* Mão esquerda no braço: posição a partir do dedo que pressiona; os outros pairam nas casas seguintes. */
+  function leftHandLayout(f, geo) {
+    var on = (f.dots || []).filter(function (d) { return d.state !== 'ghost' && d.fret > 0 && d.finger; });
+    if (!on.length) return null;
+    var pos = Math.min.apply(null, on.map(function (d) { return d.fret - d.finger + 1; })), out = {};
+    for (var n = 1; n <= 4; n++) {
+      var p = on.filter(function (d) { return d.finger === n; });
+      if (p.length) {
+        var far = p.reduce(function (a, d) { return d.string > a.string ? d : a; });   /* pestana: a ponta vai até a corda mais grave */
+        out[n] = { x: geo.colX(far.fret), tip: geo.y(far.string) + 4, press: true, barre: p.length > 1 ? geo.y(Math.min.apply(null, p.map(function (d) { return d.string; }))) : null };
+      } else {
+        /* paira sobre a nota que vai tocar (pontos apagados com o mesmo dedo); senão, na casa da posição */
+        var nxt = (f.dots || []).filter(function (d) { return d.finger === n && d.fret > 0; })[0];
+        out[n] = { x: geo.colX(nxt ? nxt.fret : Math.max(geo.from + (geo.from === 0 ? 1 : 0), Math.min(geo.to, pos + n - 1))), tip: geo.top - 14, press: false };
+      }
+    }
+    return out;
+  }
+  function drawLeftHand(cur, prev, geo) {
+    var h = '<g class="hand hand-l" aria-hidden="true">', xs = [1, 2, 3, 4].map(function (n) { return cur[n].x; });
+    [4, 3, 2, 1].forEach(function (n) {
+      h += finger('hf' + (cur[n].press ? ' press' : ''), cur[n].x, cur[n].tip, -220, String(n), prev && prev[n]);
+    });
+    var px = Math.min.apply(null, xs) - 16, pw = Math.max.apply(null, xs) - Math.min.apply(null, xs) + 32;
+    var pdx = prev ? (prev[1].x + prev[4].x) / 2 - (cur[1].x + cur[4].x) / 2 : 0;
+    h += '<rect class="hand-palm' + (pdx ? ' hand-anim' : '') + '"' + (pdx ? ' style="--dx:' + pdx.toFixed(1) + 'px;--dy:0px"' : '') + ' x="' + px + '" y="-20" width="' + pw + '" height="' + (geo.top - 26) + '" rx="14"/>';
+    return h + '</g>';
+  }
+  /* Mão direita: i, m (e a, p no violão). O dedo ativo puxa a corda; no baixo, apoia na corda de baixo. */
+  function rightHandLayout(f, geo) {
+    if (!f.pluck) return null;
+    var bass = f.inst === 'baixo', n = bass ? 4 : 6, names = bass ? ['i', 'm'] : ['p', 'i', 'm', 'a'];
+    var home = bass ? { i: 1, m: 1 } : { p: 5, i: 3, m: 2, a: 1 }, out = {};
+    names.forEach(function (nm, k) {
+      var x = geo.rx + 14 + (bass ? k * 22 : (nm === 'p' ? 8 : (k - 1) * 18 + 6)), act = f.pluck.finger === nm;
+      var s = act ? f.pluck.string : (bass && f.pluck.finger !== nm ? Math.max(1, f.pluck.string - 1) : home[nm]);
+      var fromBelow = nm === 'p';
+      var tip = act ? (bass ? geo.y(Math.min(n, s + 1)) - 3 : geo.y(s) + (fromBelow ? 12 : -12)) : geo.y(s) + (fromBelow ? 14 : -12);
+      out[nm] = { x: x, tip: tip, act: act, below: fromBelow, start: act ? geo.y(s) : null };
+    });
+    return out;
+  }
+  function drawRightHand(cur, prev, geo) {
+    var h = '<g class="hand hand-r" aria-hidden="true">';
+    Object.keys(cur).forEach(function (nm) {
+      var c = cur[nm], from = prev && prev[nm] ? prev[nm] : null;
+      if (c.act) from = { x: from ? from.x : c.x, tip: c.start };   /* o dedo ativo parte da corda tocada */
+      h += finger('hf' + (c.act ? ' press' : ''), c.x, c.tip, c.below ? geo.H + 220 : -220, nm, from, 11);
+    });
+    var xs = Object.keys(cur).filter(function (nm) { return !cur[nm].below; }).map(function (nm) { return cur[nm].x; });
+    h += '<rect class="hand-palm" x="' + (Math.min.apply(null, xs) - 14) + '" y="-20" width="' + (Math.max.apply(null, xs) - Math.min.apply(null, xs) + 28) + '" height="' + (geo.top - 26) + '" rx="12"/>';
+    return h + '</g>';
+  }
+
+  /* Teclado: dedos 1 a 5 em cada tecla tocada; mão esquerda ('e' ou 'L') e direita. */
+  function kbFingers(keys) {
+    var out = (keys || []).map(function (k) { var c = {}; for (var x in k) c[x] = k[x]; c.hand = (k.hand === 'e' || k.hand === 'L') ? 'L' : 'R'; return c; });
+    ['L', 'R'].forEach(function (h) {
+      var hk = out.filter(function (k) { return k.hand === h && !k.finger && k.state === 'on'; }).sort(function (a, b) { return a.midi - b.midi; });
+      if (!hk.length) return;
+      var lo = hk[0].midi, hi = hk[hk.length - 1].midi, n = hk.length, last = 0;
+      var fs = hk.map(function (k) {
+        var r = n >= 3 ? Math.round(4 * (k.midi - lo) / Math.max(1, hi - lo)) : Math.min(4, Math.round((k.midi - lo) / 2));
+        return 1 + r;
+      });
+      for (var i = 0; i < n; i++) { if (fs[i] <= last) fs[i] = last + 1; last = fs[i]; }
+      for (var j = n - 1; j >= 0; j--) if (fs[j] > 5 - (n - 1 - j)) fs[j] = 5 - (n - 1 - j);
+      /* contados como se fosse a mão direita (1 no grave); na esquerda o 5 fica no grave */
+      hk.forEach(function (k, i) { k.finger = h === 'L' ? 6 - fs[i] : fs[i]; });
+    });
+    return out;
+  }
+
   function fretWindow(demo, group) {
     var frets = [];
     demo.frames.forEach(function (f) { if ((f.group || 0) === group) (f.dots || []).forEach(function (d) { frets.push(d.fret); }); });
@@ -403,14 +503,23 @@
     if (from <= 1) from = 0;
     return { from: from, to: to };
   }
-  function drawFretboard(demo, f) {
+  function demoHands(demo) {
+    if (!demo._hands) demo._hands = {
+      lh: demo.frames.some(function (fr) { return (fr.dots || []).some(function (d) { return d.finger && d.fret > 0; }); }),
+      rh: demo.frames.some(function (fr) { return !!fr.pluck; })
+    };
+    return demo._hands;
+  }
+  function drawFretboard(demo, f, prev, opts) {
     var inst = f.inst, n = inst === 'baixo' ? 4 : 6, grp = f.group || 0;
     demo._win = demo._win || {};
     var win = demo._win[grp] || (demo._win[grp] = fretWindow(demo, grp));
-    var cols = win.to - win.from + 1, W = 340, left = 34, right = 10, top = 16, gap = 27, H = top * 2 + gap * (n - 1) + 18;
-    var cw = (W - left - right) / cols;
+    var hd = demoHands(demo), show = !(opts && opts.hands === false) && (hd.lh || hd.rh);
+    var rz = show && hd.rh ? 74 : 0;
+    var cols = win.to - win.from + 1, BW = 340, W = BW + rz, left = 34, right = 10, top = show ? 62 : 16, gap = 27, H = top + 16 + gap * (n - 1) + 18;
+    var cw = (BW - left - right) / cols;
     var y = function (s) { return top + (s - 1) * gap; };
-    var h = '<svg class="demo-svg fretboard" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Braço do ' + (inst === 'baixo' ? 'baixo' : 'violão') + '">';
+    var h = '<svg class="demo-svg fretboard' + (show ? ' with-hands' : '') + '" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Braço do ' + (inst === 'baixo' ? 'baixo' : 'violão') + '">';
     h += '<rect class="fb-wood" x="' + left + '" y="' + (top - 6) + '" width="' + (W - left - right) + '" height="' + (gap * (n - 1) + 12) + '" rx="4"/>';
     for (var c = 0; c <= cols; c++) {
       var fx = left + c * cw, isNut = win.from === 0 && c === 0;
@@ -424,6 +533,7 @@
     }
     for (var s = 1; s <= n; s++) {
       h += '<line class="fb-string" style="stroke-width:' + (0.8 + (s - 1) * (inst === 'baixo' ? 0.55 : 0.28)) + '" x1="' + left + '" x2="' + (W - right) + '" y1="' + y(s) + '" y2="' + y(s) + '"/>';
+      if (rz && f.pluck && f.pluck.string === s) h += '<line class="fb-string plucked" x1="' + (BW - right) + '" x2="' + (W - right) + '" y1="' + y(s) + '" y2="' + y(s) + '"/>';
       h += '<text class="fb-open" x="4" y="' + (y(s) + 4) + '">' + OPEN_NAME[inst][s] + '</text>';
     }
     (f.dots || []).forEach(function (d) {
@@ -431,10 +541,19 @@
       h += '<g class="fb-dot ' + (d.state || 'on') + '"><circle cx="' + cx + '" cy="' + y(d.string) + '" r="' + (d.state === 'ghost' ? 10 : 12.5) + '"/>' +
         (d.label ? '<text x="' + cx + '" y="' + (y(d.string) + 4.2) + '">' + esc(d.label) + '</text>' : '') + '</g>';
     });
+    if (show) {
+      var geo = { y: y, top: top, H: H, from: win.from, to: win.to, rx: BW - right + 2,
+        colX: function (fr) { return left + (fr - win.from + (win.from === 0 ? -0.5 : 0.5)) * cw; } };
+      var samePlace = prev && prev.kind === 'fretboard' && (prev.group || 0) === grp;
+      var lh = leftHandLayout(f, geo);
+      if (lh) h += drawLeftHand(lh, samePlace ? leftHandLayout(prev, geo) : null, geo);
+      var rh = rz ? rightHandLayout(f, geo) : null;
+      if (rh) h += drawRightHand(rh, samePlace ? rightHandLayout(prev, geo) : null, geo);
+    }
     return h + '</svg>';
   }
   var BLACK = { 1: 1, 3: 1, 6: 1, 8: 1, 10: 1 };
-  function drawKeyboard(demo, f) {
+  function drawKeyboard(demo, f, prev, opts) {
     if (!demo._kw) {
       var all = [];
       demo.frames.forEach(function (fr) { (fr.keys || []).forEach(function (k) { all.push(k.midi); }); });
@@ -449,7 +568,8 @@
     whites.forEach(function (mm, i) { wx[mm] = i * ww; });
     var lit = {};
     (f.keys || []).forEach(function (k) { lit[k.midi] = k; });
-    var h = '<svg class="demo-svg keyboard" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Teclado">';
+    var show = !(opts && opts.hands === false), HT = show ? H + 58 : H;
+    var h = '<svg class="demo-svg keyboard' + (show ? ' with-hands' : '') + '" viewBox="0 0 ' + W + ' ' + HT + '" role="img" aria-label="Teclado">';
     whites.forEach(function (mm) {
       var k = lit[mm];
       h += '<rect class="kb-white ' + (k ? k.state + (k.hand ? ' left' : '') : '') + '" x="' + wx[mm] + '" y="2" width="' + (ww - 1.5) + '" height="' + (H - 4) + '" rx="3"/>';
@@ -462,19 +582,65 @@
       h += '<rect class="kb-black ' + (k2 ? k2.state + (k2.hand ? ' left' : '') : '') + '" x="' + bx + '" y="2" width="' + (ww * 0.62) + '" height="' + (H * 0.6) + '" rx="2"/>';
       if (k2 && k2.label) h += '<text class="kb-label on-black" x="' + (bx + ww * 0.31) + '" y="' + (H * 0.6 - 8) + '">' + esc(k2.label) + '</text>';
     }
+    if (show) {
+      var keyX = function (m) { return BLACK[m % 12] ? wx[m - 1] + ww * 0.97 : wx[m] + ww / 2 - 0.75; };
+      var cur = kbHandsLayout(f, keyX, ww, H), old = prev && prev.kind === 'keyboard' ? kbHandsLayout(prev, keyX, ww, H) : {};
+      ['L', 'R'].forEach(function (hn) {
+        var c = cur[hn];
+        if (!c) return;
+        var o = old[hn], xs = [];
+        h += '<g class="hand hand-kb" aria-hidden="true">';
+        [1, 2, 3, 4, 5].forEach(function (n) {
+          xs.push(c[n].x);
+          h += finger('hf' + (c[n].press ? ' press' : ''), c[n].x, c[n].tip, H + 260, String(n), o && o[n], n === 1 ? 14 : 12);
+        });
+        var pdx = o ? (o[1].x + o[5].x) / 2 - (c[1].x + c[5].x) / 2 : 0;
+        h += '<rect class="hand-palm' + (pdx ? ' hand-anim' : '') + '"' + (pdx ? ' style="--dx:' + pdx.toFixed(1) + 'px;--dy:0px"' : '') + ' x="' + (Math.min.apply(null, xs) - 14) + '" y="' + (H + 34) + '" width="' + (Math.max.apply(null, xs) - Math.min.apply(null, xs) + 28) + '" height="60" rx="14"/></g>';
+      });
+    }
     return h + '</svg>';
   }
-  function drawFlute(f) {
+  /* Posição de cada mão no teclado: os dedos que tocam afundam na tecla; os outros pairam nas teclas vizinhas. */
+  function kbHandsLayout(f, keyX, ww, H) {
+    var keys = kbFingers(f.keys).filter(function (k) { return k.state === 'on'; }), out = {};
+    ['L', 'R'].forEach(function (hn) {
+      var hk = keys.filter(function (k) { return k.hand === hn; });
+      if (!hk.length) return;
+      var ref = hk[0], thumbX = hn === 'R' ? keyX(ref.midi) - (ref.finger - 1) * ww : keyX(ref.midi) + (ref.finger - 1) * ww, o = {};
+      for (var n = 1; n <= 5; n++) {
+        var p = hk.filter(function (k) { return k.finger === n; })[0];
+        o[n] = p ? { x: keyX(p.midi), tip: BLACK[p.midi % 12] ? H * 0.6 - 16 : H - 26, press: true }
+          : { x: thumbX + (hn === 'R' ? 1 : -1) * (n - 1) * ww, tip: H + 12, press: false };
+      }
+      out[hn] = o;
+    });
+    return out;
+  }
+  function drawFlute(f, prev, opts) {
     var order = [['th', 'Polegar'], ['L1', '1'], ['L2', '2'], ['L3', '3'], ['R1', '1'], ['R2', '2'], ['R3', '3'], ['R4', 'Ré♯']];
-    var h = '<svg class="demo-svg flute" viewBox="0 0 340 120" role="img" aria-label="Dedilhado da flauta: ' + esc(f.note) + '">';
+    var show = !(opts && opts.hands === false);
+    var h = '<svg class="demo-svg flute' + (show ? ' with-hands' : '') + '" viewBox="0 0 340 ' + (show ? 132 : 120) + '" role="img" aria-label="Dedilhado da flauta: ' + esc(f.note) + '">';
     h += '<rect class="fl-body" x="8" y="48" width="324" height="22" rx="11"/>';
-    h += '<text class="fl-hand" x="70" y="24">mão esquerda</text><text class="fl-hand" x="236" y="24">mão direita</text>';
-    var xs = [36, 78, 112, 146, 206, 240, 274, 312];
+    if (!show) h += '<text class="fl-hand" x="70" y="24">mão esquerda</text><text class="fl-hand" x="236" y="24">mão direita</text>';
+    var xs = [36, 78, 112, 146, 206, 240, 274, 312], labs = '';
     order.forEach(function (o, i) {
       var on = f.keys.indexOf(o[0]) >= 0;
       h += '<circle class="fl-key ' + (on ? 'on' : '') + '" cx="' + xs[i] + '" cy="59" r="' + (o[0] === 'th' || o[0] === 'R4' ? 9 : 12) + '"/>';
-      h += '<text class="fl-lab" x="' + xs[i] + '" y="96">' + o[1] + '</text>';
+      labs += '<text class="fl-lab' + (show ? ' halo' : '') + '" x="' + xs[i] + '" y="' + (show ? 104 : 96) + '">' + o[1] + '</text>';
     });
+    if (!show) h += labs;
+    if (show) {
+      /* dedos: os que fecham a chave descem até ela; os outros ficam levantados. O polegar vem por baixo. */
+      h += '<g class="hand hand-fl" aria-hidden="true">';
+      order.forEach(function (o, i) {
+        var thumb = o[0] === 'th', on = f.keys.indexOf(o[0]) >= 0, was = prev ? prev.keys.indexOf(o[0]) >= 0 : on;
+        var tipOf = function (pressed) { return thumb ? (pressed ? 62 : 86) : (pressed ? 56 : 34); };
+        var tip = tipOf(on), from = was !== on ? { x: xs[i], tip: tipOf(was) } : null;
+        h += finger('fl-finger ' + (on ? 'press' : 'up'), xs[i], tip, thumb ? 160 : -40, '', from, thumb || o[0] === 'R4' ? 10 : 13);
+      });
+      h += '</g>' + labs + '<text class="fl-hand" x="92" y="124">mão esquerda</text><text class="fl-hand" x="258" y="124">mão direita</text>';
+      return h + '<text class="fl-note" x="176" y="24">' + esc(f.note) + '</text></svg>';
+    }
     return h + '<text class="fl-note" x="170" y="116">' + esc(f.note) + '</text></svg>';
   }
   function drawEmbouchure(f) {
@@ -528,11 +694,11 @@
     if (f.reveal) h += '<text class="st-name" x="250" y="' + (y(p) + 6) + '">' + esc(T.pt(f.note)) + '</text>';
     return h + '</svg>';
   }
-  function draw(demo, i) {
-    var f = demo.frames[i];
-    if (f.kind === 'fretboard') return drawFretboard(demo, f);
-    if (f.kind === 'keyboard') return drawKeyboard(demo, f);
-    if (f.kind === 'flute') return drawFlute(f);
+  function draw(demo, i, opts) {
+    var f = demo.frames[i], prev = i > 0 ? demo.frames[i - 1] : null;
+    if (f.kind === 'fretboard') return drawFretboard(demo, f, prev, opts);
+    if (f.kind === 'keyboard') return drawKeyboard(demo, f, prev, opts);
+    if (f.kind === 'flute') return drawFlute(f, prev && prev.kind === 'flute' ? prev : null, opts);
     if (f.kind === 'embouchure') return drawEmbouchure(f);
     if (f.kind === 'rhythm') return drawRhythm(f);
     if (f.kind === 'breath') return drawBreath(f);
@@ -552,6 +718,6 @@
   C.demos = {
     BUILDERS: B, forGuide: forGuide, draw: draw,
     fretFor: fretFor, chordShape: chordShape, scalePosition: scalePosition, triadTop: triadTop, bassChordTones: bassChordTones, nearestVoicing: nearestVoicing,
-    GUITAR: GUITAR, BASS: BASS, FLUTE: FLUTE
+    kbFingers: kbFingers, leftHandLayout: leftHandLayout, GUITAR: GUITAR, BASS: BASS, FLUTE: FLUTE
   };
 })(typeof window !== 'undefined' ? window : globalThis);

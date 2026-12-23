@@ -4,7 +4,8 @@ require('../js/theory.js');
 require('../js/data.js');
 require('../js/guides.js');
 require('../js/books.js');
-require('../js/summaries.js');
+require('../js/figures.js');
+require('../js/lessons.js');
 require('../js/drills.js');
 require('../js/demos.js');
 require('../js/ear.js');
@@ -598,6 +599,79 @@ test('Exercícios de instrumento importantes têm demonstração', function () {
    'teclado-cinco-dedos', 'teclado-triades', 'teclado-iivi', 'teclado-baixo-acordes', 'leitura'].forEach(function (k) { ok(DM.BUILDERS[k], 'sem demonstração: ' + k); });
 });
 
+console.log('\nMãos animadas');
+var KEYS_T = ['C', 'G', 'D', 'A', 'E', 'F', 'Bb', 'Eb', 'Ab'];
+test('Braço: toda nota presa tem dedo de 1 a 4, e dedo maior nunca fica atrás de dedo menor', function () {
+  ['digitacao', 'escala-braco', 'triades-tetrades', 'progressoes', 'ii-v-i', 'arpejos', 'inversoes', 'improviso', 'baixo-tonicas', 'linha-baixo'].forEach(function (g) {
+    KEYS_T.forEach(function (k) {
+      DM.forGuide(g, k).frames.forEach(function (f, i) {
+        if (f.kind !== 'fretboard') return;
+        var on = (f.dots || []).filter(function (d) { return d.state !== 'ghost' && d.fret > 0; });
+        on.forEach(function (d) { ok(d.finger >= 1 && d.finger <= 4, g + ' ' + k + ' quadro ' + i + ': sem dedo na casa ' + d.fret); });
+        on.forEach(function (a) { on.forEach(function (b) {
+          if (a.finger < b.finger) ok(a.fret <= b.fret, g + ' ' + k + ' quadro ' + i + ': dedo ' + b.finger + ' atrás do dedo ' + a.finger);
+          if (a !== b && a.finger === b.finger) ok(a.fret === b.fret, g + ' ' + k + ': mesmo dedo em casas diferentes');
+        }); });
+      });
+    });
+  });
+  DM.forGuide('digitacao', 'C').frames.forEach(function (f) { (f.dots || []).forEach(function (d) { if (d.state === 'on') eq(String(d.finger), d.label); }); });
+});
+test('Formas de tétrade: digitação fixa e possível (pestana só na mesma casa, abertura de até 4 casas)', function () {
+  ['C7M', 'Cm7', 'C7', 'Cm7(b5)', 'F7M', 'Bbm7', 'E7', 'F#m7(b5)'].forEach(function (sym) {
+    [6, 5].forEach(function (st) {
+      var sh = DM.chordShape(sym, st, 5), frets = sh.map(function (d) { return d.fret; });
+      ok(Math.max.apply(null, frets) - Math.min.apply(null, frets) <= 3, sym + ' abertura');
+      sh.forEach(function (d) { ok(d.finger >= 1 && d.finger <= 4, sym + ' sem dedo'); });
+      sh.forEach(function (a) { sh.forEach(function (b) { if (a !== b && a.finger === b.finger) ok(a.fret === b.fret, sym + ': mesmo dedo em casas diferentes'); }); });
+    });
+  });
+});
+test('Mão direita: alternância i-m no baixo e p-i-m-a no arpejo do violão', function () {
+  var fr = DM.forGuide('baixo-alternancia', 'C').frames;
+  fr.forEach(function (f, i) { ok(f.pluck, 'quadro ' + i + ' sem mão direita'); eq(f.pluck.finger, i % 2 ? 'm' : 'i'); eq(f.pluck.string, f.dots[0].string); });
+  DM.forGuide('arpejos', 'C').frames.forEach(function (f) {
+    var on = f.dots.filter(function (d) { return d.state === 'on'; })[0];
+    ok(f.pluck && f.pluck.string === on.string, 'arpejo sem mão direita');
+    eq(f.pluck.finger, on.string >= 4 ? 'p' : { 3: 'i', 2: 'm', 1: 'a' }[on.string]);
+  });
+});
+test('Teclado: toda tecla tocada tem dedo de 1 a 5 e mão definida', function () {
+  ['teclado-cinco-dedos', 'teclado-triades', 'teclado-campo', 'teclado-baixo-acordes', 'teclado-iivi'].forEach(function (g) {
+    KEYS_T.forEach(function (k) {
+      DM.forGuide(g, k).frames.forEach(function (f, i) {
+        if (f.kind !== 'keyboard') return;
+        var keys = DM.kbFingers(f.keys).filter(function (x) { return x.state === 'on'; });
+        keys.forEach(function (x) { ok(x.finger >= 1 && x.finger <= 5 && (x.hand === 'L' || x.hand === 'R'), g + ' ' + k + ' quadro ' + i); });
+        ['L', 'R'].forEach(function (h) {
+          var hk = keys.filter(function (x) { return x.hand === h; }).sort(function (a, b) { return a.midi - b.midi; });
+          for (var j = 1; j < hk.length; j++) ok(h === 'R' ? hk[j].finger > hk[j - 1].finger : hk[j].finger < hk[j - 1].finger, g + ' ' + k + ': dedos fora de ordem');
+        });
+      });
+    });
+  });
+});
+test('Cinco dedos no teclado: o dedo da mão é o número escrito na tecla', function () {
+  DM.forGuide('teclado-cinco-dedos', 'D').frames.forEach(function (f) {
+    DM.kbFingers(f.keys).forEach(function (k) { if (k.label) eq(String(k.finger), k.label); });
+  });
+});
+test('Braço: o dedo que paira fica sobre a nota que ele vai tocar', function () {
+  var d = DM.forGuide('baixo-tonicas', 'C'), f = d.frames[1], svg = DM.draw(d, 1);
+  var ghost5 = f.dots.filter(function (x) { return x.label === '5'; })[0];
+  ok(ghost5.finger, 'quinta sem dedo');
+  ok(DM.leftHandLayout(f, { y: function (s) { return s * 10; }, top: 60, from: 0, to: 12, colX: function (fr) { return fr * 10; } })[ghost5.finger].x === ghost5.fret * 10, 'dedo da quinta não paira sobre ela');
+});
+test('Desenho: mãos aparecem nos quatro instrumentos e somem quando desligadas', function () {
+  [['digitacao', 'hand-l'], ['baixo-alternancia', 'hand-r'], ['teclado-cinco-dedos', 'hand-kb'], ['flauta-digitacao', 'hand-fl']].forEach(function (x) {
+    var d = DM.forGuide(x[0], 'C');
+    ok(DM.draw(d, 1).indexOf(x[1]) >= 0, x[0] + ' sem mão');
+    ok(DM.draw(d, 1, { hands: false }).indexOf(x[1]) < 0, x[0] + ' mão não some');
+  });
+  var fl = DM.draw(DM.forGuide('flauta-digitacao', 'C'), 0);
+  eq((fl.match(/class="fl-finger /g) || []).length, 8, 'flauta: 8 dedos');
+});
+
 console.log('\nPercepção');
 var EAR_SEMIS = { 'uníssono': 0, '2ª menor': 1, '2ª maior': 2, '3ª menor': 3, '3ª maior': 4, '4ª justa': 5, 'trítono': 6, '5ª justa': 7, '6ª menor': 8, '6ª maior': 9, '7ª menor': 10, '7ª maior': 11, '8ª justa': 12 };
 function earSkills() { return Object.keys(C.drills.SKILLS).filter(function (k) { return /^ouvido-/.test(k); }); }
@@ -870,38 +944,52 @@ test('Treino por nível guarda o melhor resultado de cada nível', function () {
   eq(s.drills[1].level, 'acd-id-a-3');
 });
 
-console.log('\nResumos das unidades');
-test('Toda unidade da trilha tem resumo, e todo resumo é de uma unidade', function () {
-  var SMR = C.summaries;
-  C.books.UNITS.forEach(function (u) { ok(SMR.forUnit(u.id), 'sem resumo: ' + u.id); });
-  Object.keys(SMR.BY_ID).forEach(function (k) { ok(C.books.unitById(k), 'resumo sem unidade: ' + k); });
+console.log('\nAulas das unidades');
+function lessonText(L) {
+  var out = [L.intro, L.example].concat(L.points);
+  L.sections.forEach(function (s) { out.push(s.title); out = out.concat(s.body || []); if (s.figure) out.push(JSON.stringify(s.figure)); });
+  return out.join(' ');
+}
+test('Toda unidade da trilha tem aula, e toda aula é de uma unidade', function () {
+  C.books.UNITS.forEach(function (u) { ok(C.lessons.forUnit(u.id), 'sem aula: ' + u.id); });
+  Object.keys(C.lessons.BY_ID).forEach(function (k) { ok(C.books.unitById(k), 'aula sem unidade: ' + k); });
 });
-test('Resumos no formato: texto curto, 3 a 5 pontos, exemplo no instrumento', function () {
-  Object.keys(C.summaries.BY_ID).forEach(function (k) {
-    var s = C.summaries.BY_ID[k], words = s.text.join(' ').split(/\s+/).length;
-    ok(s.text.length >= 1 && s.text.length <= 2, k + ': parágrafos');
-    ok(words >= 40 && words <= 170, k + ': ' + words + ' palavras');
-    ok(s.points.length >= 3 && s.points.length <= 5, k + ': pontos');
-    ok(typeof s.example === 'string' && s.example.length > 20, k + ': exemplo');
+test('Aulas no formato: 450 a 950 palavras, 3 a 6 seções, figuras válidas', function () {
+  Object.keys(C.lessons.BY_ID).forEach(function (k) {
+    var L = C.lessons.BY_ID[k], words = [L.intro].concat.apply([L.intro], L.sections.map(function (s) { return s.body || []; })).join(' ').split(/\s+/).length;
+    ok(words >= 450 && words <= 950, k + ': ' + words + ' palavras');
+    ok(L.sections.length >= 3 && L.sections.length <= 6, k + ': seções');
+    ok(L.points.length >= 3 && L.points.length <= 6, k + ': pontos');
+    var figs = L.sections.filter(function (s) { return s.figure; });
+    ok(figs.length >= 1, k + ': sem figura');
+    figs.forEach(function (s) { var e = C.figures.validate(s.figure); ok(!e.length, k + ' / ' + s.title + ': ' + e.join('; ')); });
   });
 });
-test('Resumos: no baixo de 4 cordas não existe 5ª nem 6ª corda, nem frase que use as cordas do violão', function () {
-  Object.keys(C.summaries.BY_ID).forEach(function (k) {
-    var s = C.summaries.BY_ID[k];
-    s.text.concat(s.points, [s.example]).join(' ').split(/(?<=\.)\s+/).forEach(function (fr) {
-      if (/\bbaixo\b/i.test(fr) && !/viol[ãa]o/i.test(fr)) {
-        ok(!/[56]ª corda/.test(fr), k + ': ' + fr);
-        ok(!/mesmas cordas/.test(fr), k + ': ' + fr);
-      }
+test('Aulas não pedem canto, não citam página e usam a cifra Chediak do menor com 7ª maior', function () {
+  Object.keys(C.lessons.BY_ID).forEach(function (k) {
+    var all = lessonText(C.lessons.BY_ID[k]);
+    ok(!/\bcant(ar|e|a|ando|ou)\b|solfej|entoa/i.test(all), k + ': pede para cantar');
+    ok(!/\bp\. ?\d|\bcap\. ?[IVX\d]/.test(all), k + ': cita página ou capítulo');
+    ok(!/\b[A-G][#b]?m7M\b/.test(all), k + ': use m(7M), como no Chediak');
+  });
+});
+test('Aulas: no baixo de 4 cordas não existe 5ª nem 6ª corda', function () {
+  Object.keys(C.lessons.BY_ID).forEach(function (k) {
+    lessonText(C.lessons.BY_ID[k]).split(/(?<=\.)\s+/).forEach(function (fr) {
+      if (/\b(no|do|ao) baixo\b/i.test(fr) && !/viol[ãa]o/i.test(fr)) ok(!/[56]ª corda/.test(fr), k + ': ' + fr);   /* "o baixo" também é a voz mais grave */
+    });
+    C.lessons.BY_ID[k].sections.forEach(function (s) {
+      if (s.figure && s.figure.type === 'fretboard' && s.figure.inst === 'baixo') s.figure.dots.forEach(function (d) { ok(d.string <= 4, k + ': corda ' + d.string + ' no baixo'); });
     });
   });
 });
-test('Resumos não pedem canto nem citam páginas', function () {
-  Object.keys(C.summaries.BY_ID).forEach(function (k) {
-    var s = C.summaries.BY_ID[k], all = s.text.concat(s.points, [s.example]).join(' ');
-    ok(!/\bcant(ar|e|a|ando|ou)\b|solfej|entoa/i.test(all), k + ': pede para cantar');
-    ok(!/\bp\. ?\d|\bcap\. ?[IVX\d]/.test(all), k + ': cita página ou capítulo');
-  });
+test('Figuras: validação pega compasso que não fecha, nota inválida e corda inexistente', function () {
+  var F = C.figures;
+  ok(F.validate({ type: 'rhythm', meter: '3/4', items: ['minima', 'minima'], caption: 'legenda boa' }).length, 'compasso que não fecha');
+  eq(F.validate({ type: 'rhythm', meter: '6/8', items: ['seminima.', 'colcheia', 'colcheia', 'colcheia'], caption: 'legenda boa' }).length, 0);
+  ok(F.validate({ type: 'staff', clef: 'sol', notes: ['H4'], caption: 'legenda boa' }).length, 'nota inválida');
+  ok(F.validate({ type: 'fretboard', inst: 'baixo', dots: [{ string: 5, fret: 3 }], caption: 'legenda boa' }).length, 'baixo sem 5ª corda');
+  eq(F.parseNote('C4').midi, 60); eq(F.parseNote('Bb3').midi, 58); eq(F.parseNote('E#4').midi, 65);
 });
 
 console.log('\nPasso a passo dos exercícios');
