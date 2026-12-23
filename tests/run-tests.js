@@ -762,6 +762,23 @@ test('Leitura na pauta: intervalo, acorde e escala batem com a teoria', function
     eq(e.staff.notes.map(function (x) { return T.pt(x); }).join(' '), e.check.notes.join(' '), 'escala na pauta');
   }
 });
+test('Revisão: textos e opções coerentes com cada nível', function () {
+  ok(/I-IV-V-I/.test(C.drills.SKILLS[C.ear.levelById('har-prog-1').skill].label), 'algarismos romanos em minúsculas');
+  var rng = seeded(1212), s1one = false;
+  for (var i = 0; i < 400; i++) {
+    ['int-read-1', 'int-read-3'].forEach(function (id) {
+      var q = C.drills.makeQuestion(C.ear.levelById(id).skill, rng);
+      ok(!q.options.some(function (o) { return /aumentad|diminut/.test(o); }), id + ': ' + q.options.join(' / '));
+    });
+    var q2 = C.drills.makeQuestion(C.ear.levelById('int-id-c-1').skill, rng);
+    ok(!/\b1 semitons/.test(q2.explain), q2.explain);
+    var c = C.drills.makeQuestion(C.ear.levelById('int-cmp-3').skill, rng);
+    if (c.check.s1 === 1) s1one = true;
+  }
+  ok(s1one, 'a 2ª menor nunca aparece como primeiro intervalo');
+  ok(!/Todos os modos/.test(C.ear.levelById('esc-id-6').title) || C.drills.makeQuestion(C.ear.levelById('esc-id-6').skill, seeded(1)).options, 'título promete todos os modos');
+  ok(!/^Todos os modos$/.test(C.ear.levelById('esc-id-6').title), 'título promete todos os modos sem o lócrio');
+});
 test('Treino por nível guarda o melhor resultado de cada nível', function () {
   var s = K.createState(TODAY);
   var sess = K.buildSession(s, 'nivel', 'acd-id-a-3', TODAY, seeded(3));

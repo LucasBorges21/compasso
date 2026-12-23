@@ -610,7 +610,9 @@
       var p = DR.staffPos(sf.clef, n), cx = many ? 112 + k * gap : 150;
       for (var lp = -2; lp >= p; lp -= 2) heads += '<line class="ledger" x1="' + (cx - 17) + '" x2="' + (cx + 17) + '" y1="' + y(lp) + '" y2="' + y(lp) + '"/>';
       for (var hp = 10; hp <= p; hp += 2) heads += '<line class="ledger" x1="' + (cx - 17) + '" x2="' + (cx + 17) + '" y1="' + y(hp) + '" y2="' + y(hp) + '"/>';
-      if (n.a) heads += '<text class="acc" x="' + (cx - 14) + '" y="' + (y(p) + 6) + '" text-anchor="end">' + ACC[n.a] + '</text>';
+      /* em acordes empilhados, acidentes alternam de coluna para não se sobrepor */
+      var accX = cx - 14 - (sf.stack ? (notes.filter(function (m, j) { return j < k && m.a; }).length % 2) * 13 : 0);
+      if (n.a) heads += '<text class="acc" x="' + accX + '" y="' + (y(p) + 6) + '" text-anchor="end">' + ACC[n.a] + '</text>';
       heads += '<ellipse cx="' + cx + '" cy="' + y(p) + '" rx="8.5" ry="6.2" transform="rotate(-20 ' + cx + ' ' + y(p) + ')"/>';
     });
     var clef = sf.clef === 'sol'
@@ -630,7 +632,7 @@
     }
     var se = ui.session, unit = se.unitId ? BK.unitById(se.unitId) : null;
     var lvl = se.level ? C.ear.levelById(se.level) : null;
-    var title = lvl ? lvl.title + ' (' + lvl.sub.toLowerCase() + ')' : KIND_TITLE[se.kind] + (unit ? ': ' + unit.title : se.category ? ': ' + C.ear.CATEGORIES[se.category].label : '');
+    var title = lvl ? lvl.title + ' (' + C.ear.subText(lvl.sub) + ')' : KIND_TITLE[se.kind] + (unit ? ': ' + unit.title : se.category ? ': ' + C.ear.CATEGORIES[se.category].label : '');
     var back = earBackLink(se);
     if (se.result) return treinoResult(se, unit, title);
     var q = se.questions[se.i], n = se.questions.length;

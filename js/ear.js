@@ -229,13 +229,13 @@
     var tip = (m === 'up' && TIP[semis]) || 'Compare com o intervalo vizinho: meio tom de diferença muda a cor.';
     return Q(rng, m === 'harm' ? 'Que intervalo soou (as duas notas juntas)?' : 'Que intervalo você ouviu?', label,
       opts(rng, label, near.length >= 3 ? near : set.map(function (x) { return INT[x]; }), Math.min(4, set.length)),
-      (m === 'harm' ? 'As duas notas soaram juntas, a ' : m === 'down' ? 'Desceu ' : 'Subiu ') + semis + ' semitons: ' + label + '. ' + tip, audio,
+      (m === 'harm' ? 'As duas notas soaram juntas, a uma distância de ' : m === 'down' ? 'Desceu ' : 'Subiu ') + semis + (semis === 1 ? ' semitom: ' : ' semitons: ') + label + '. ' + tip, audio,
       { check: { semis: semis, down: m === 'down' } });
   }
   /* Comparação: dois intervalos seguidos; qual é maior? */
   function compareQ(rng, minD, maxD, mode) {
     var s1, s2, tries = 0, equal = rng() < 0.12;
-    do { s1 = 2 + Math.floor(rng() * 11); s2 = equal ? s1 : s1 + (rng() < 0.5 ? -1 : 1) * (minD + Math.floor(rng() * (maxD - minD + 1))); } while ((s2 < 1 || s2 > 12) && ++tries < 50);
+    do { s1 = 1 + Math.floor(rng() * 12); s2 = equal ? s1 : s1 + (rng() < 0.5 ? -1 : 1) * (minD + Math.floor(rng() * (maxD - minD + 1))); } while ((s2 < 1 || s2 > 12) && ++tries < 50);
     if (s2 < 1 || s2 > 12) { s1 = 5; s2 = 5 + minD; }
     var r1 = 52 + Math.floor(rng() * 8), r2 = 52 + Math.floor(rng() * 8);
     var pair = function (r, x, t0) { return mode === 'harm' ? [ev([r, r + x], t0, 1.2)] : [ev([r], t0, 0.7), ev([r + x], t0 + 0.7, 0.8)]; };
@@ -245,7 +245,7 @@
       'O primeiro foi ' + INT[s1] + ' e o segundo, ' + INT[s2] + '.', audio, { check: { s1: s1, s2: s2 } });
   }
   CHORD['Sus2'] = [0, 2, 7]; CHORD['Sus4'] = [0, 5, 7];
-  CHORD_TIP['Sus2'] = 'Sus2: sem terça, com a 2ª no lugar; som aberto e neutro.';
+  CHORD_TIP['Sus2'] = 'Sus2: sem terça, com a 2ª no lugar; som aberto e neutro. A nota mais grave é a fundamental.';
   CHORD_TIP['Sus4'] = 'Sus4: sem terça, com a 4ª no lugar; pede para resolver na terça.';
   function chordModeQ(rng, names, mode) {
     var name = pick(names, rng), shape = CHORD[name], r = 48 + Math.floor(rng() * 12);
@@ -283,10 +283,9 @@
 
   /* ---------- leitura na pauta (sem som) ---------- */
   var READ_ROOTS = { sol: ['C', 'D', 'E', 'F', 'G', 'A', 'Bb', 'Eb'], fa: ['C', 'D', 'E', 'F', 'G', 'A', 'Bb'] };
-  function placed(rootLetterAbs, n) { return { l: n.l, a: n.a, oct: Math.floor(rootLetterAbs / 7) }; }
   function readIntervalQ(rng, clef, withAlt) {
     var root = T.note(pick(READ_ROOTS[clef], rng)), base = clef === 'sol' ? 4 * 7 + 1 : 2 * 7 + 4;   /* Ré4 ou Sol2 */
-    var abs1 = base + ((root.l - base % 7) + 7) % 7 + (rng() < 0.4 ? 0 : 0);
+    var abs1 = base + ((root.l - base % 7) + 7) % 7;
     var nums = [2, 3, 4, 5, 6, 7, 8], number = pick(nums, rng), quals = { 2: ['M', 'm'], 3: ['M', 'm'], 4: ['J'], 5: ['J'], 6: ['M', 'm'], 7: ['M', 'm'], 8: ['J'] }[number];
     if (withAlt) quals = quals.concat({ 2: ['A'], 3: ['d'], 4: ['A', 'd'], 5: ['A', 'd'], 6: ['A'], 7: ['d'], 8: [] }[number]);
     var q, top, tries = 0;
@@ -295,7 +294,13 @@
     var n1 = { l: root.l, a: root.a, oct: Math.floor(abs1 / 7) }, abs2 = abs1 + number - 1, n2 = { l: top.l, a: top.a, oct: Math.floor(abs2 / 7) };
     var label = T.intervalName(n1, n2, number === 8 ? 1 : 0).label;
     var pool = [];
-    [number - 1, number, number + 1].forEach(function (x) { if (x >= 2 && x <= 8) ['M', 'm', 'J', 'A', 'd'].forEach(function (qq) { try { T.intervalUp(root, x, qq); pool.push(T.intervalLabel(x, qq)); } catch (e) { /* qualidade inexistente */ } }); });
+    var PERF = { 4: 1, 5: 1, 8: 1 };
+    [number - 1, number, number + 1].forEach(function (x) {
+      if (x < 2 || x > 8) return;
+      var qs2 = PERF[x] ? ['J'] : ['M', 'm'];
+      if (withAlt) qs2 = qs2.concat(x === 8 ? ['d'] : x === 7 ? ['d'] : x === 2 ? ['A'] : ['A', 'd']);   /* sem 7ª aumentada e 2ª diminuta */
+      qs2.forEach(function (qq) { pool.push(T.intervalLabel(x, qq)); });
+    });
     return Q(rng, 'Que intervalo está escrito na pauta?', label, opts(rng, label, pool, 4),
       'Conte as linhas e espaços: ' + number + ' notas de ' + T.pt(n1) + ' até ' + T.pt(n2) + '. Os acidentes definem a qualidade: ' + label + '.',
       null, { staff: { clef: clef, notes: [n1, n2] } });
@@ -365,7 +370,7 @@
         L('esc-id-3', 'Maior e as três menores', 'Subindo', function (r) { return scaleDirQ(r, ['Maior', 'Menor natural', 'Menor harmônica', 'Menor melódica'], 'up'); }),
         L('esc-id-4', 'Modos maiores', 'Subindo', function (r) { return scaleDirQ(r, ['Maior', 'Lídio', 'Mixolídio'], 'up'); }),
         L('esc-id-5', 'Modos menores', 'Subindo', function (r) { return scaleDirQ(r, ['Menor natural', 'Dórico', 'Frígio'], 'up'); }),
-        L('esc-id-6', 'Todos os modos', 'Subindo', function (r) { return scaleDirQ(r, ['Maior', 'Dórico', 'Frígio', 'Lídio', 'Mixolídio', 'Menor natural'], 'up'); })] },
+        L('esc-id-6', 'Modos (sem o lócrio)', 'Subindo', function (r) { return scaleDirQ(r, ['Maior', 'Dórico', 'Frígio', 'Lídio', 'Mixolídio', 'Menor natural'], 'up'); })] },
       { id: 'leitura', label: 'Leitura de escala', icon: 'read', levels: [
         L('esc-read-1', 'Maior e as três menores', 'Clave de Sol', function (r) { return readScaleQ(r, ['Maior', 'Menor natural', 'Menor harmônica', 'Menor melódica']); })] }] },
     { id: 'harmonia', label: 'Harmonia', icon: 'harm', types: [
@@ -385,17 +390,19 @@
         L('mel-dit-4', 'Ditado de 4 notas', 'Com cadência', function (r) { return ditadoN(r, 4); }),
         L('mel-dit-5', 'Ditado de 5 notas', 'Com cadência', function (r) { return ditadoN(r, 5); })] }] }
   ];
+  /* Subtítulo em minúsculas, exceto algarismos romanos (minúsculo indicaria acorde menor). */
+  function subText(sub) { return /^[IV]/.test(sub) ? sub : sub.charAt(0).toLowerCase() + sub.slice(1); }
   var LEVELS = {};
   HUB.forEach(function (cat) {
     cat.types.forEach(function (tp) {
       tp.levels.forEach(function (lv) {
         lv.skill = 'ouvido-n-' + lv.id; lv.cat = cat.id; lv.type = tp.id;
         LEVELS[lv.id] = lv;
-        C.drills.SKILLS[lv.skill] = { label: tp.label + ': ' + lv.title + ' (' + lv.sub.toLowerCase() + ')', gen: lv.gen };
+        C.drills.SKILLS[lv.skill] = { label: tp.label + ': ' + lv.title + ' (' + subText(lv.sub) + ')', gen: lv.gen };
       });
     });
   });
   function levelById(id) { return LEVELS[id] || null; }
 
-  C.ear = { SKILLS: SKILLS, INT: INT, nameIn: nameIn, CATEGORIES: CATEGORIES, HUB: HUB, levelById: levelById };
+  C.ear = { SKILLS: SKILLS, INT: INT, nameIn: nameIn, CATEGORIES: CATEGORIES, HUB: HUB, levelById: levelById, subText: subText };
 })(typeof window !== 'undefined' ? window : globalThis);
