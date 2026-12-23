@@ -812,6 +812,31 @@ test('Pares de progressão: a explicação aponta o acorde que muda', function (
   ok(/3º acorde/.test(seen['I – VI – IV – V'] || seen['I – VI – II – V']) && !/2º/.test(seen['I – VI – IV – V'] || seen['I – VI – II – V']), 'I-VI-IV-V × I-VI-II-V difere só no 3º');
   ok(/2º e o 3º acordes/.test(seen['I – IV – V – I'] || seen['I – V – IV – I']), 'I-IV-V-I × I-V-IV-I difere no 2º e 3º');
 });
+test('Leitura de quartas, quintas e oitavas tem 4 opções, e a resposta é sempre justa', function () {
+  var lv = C.ear.levelById('int-read-b'), rng = seeded(88);
+  for (var i = 0; i < 200; i++) {
+    var q = C.drills.makeQuestion(lv.skill, rng);
+    eq(q.options.length, 4, 'opções: ' + q.options.join(' / '));
+    ok(/justa/.test(q.answer), 'resposta fora do nível: ' + q.answer);
+  }
+});
+test('Níveis antigos do Ouvido saem das listas de acerto; os atuais continuam', function () {
+  ok(!C.drills.skillListed('ouvido-n-int-cmp-1'));
+  ok(C.drills.skillListed('ouvido-n-int-set-a-1'));
+  ok(C.drills.skillListed('ouvido-n-custom-intervalos'));
+  ok(C.drills.skillListed('ouvido-altura'));
+});
+test('Treino personalizado ignora intervalos e direção inválidos', function () {
+  var rng = seeded(12);
+  for (var i = 0; i < 100; i++) {
+    var q = C.ear.customIntervalQ(rng, { intervals: [4, 99, 0, '7', 7], mode: 'xyz' });
+    ok([4, 7].indexOf(q.check.semis) >= 0, 'tocou ' + q.check.semis);
+    ok(q.options.every(function (o) { return typeof o === 'string' && o; }), 'opção vazia');
+    ok(!q.check.down && !q.check.harm, 'direção inválida deveria virar subindo');
+    var f = C.ear.customIntervalQ(rng, { intervals: [4, 99] });
+    ok([4, 7, 12].indexOf(f.check.semis) >= 0, 'um só intervalo válido deveria voltar ao padrão');
+  }
+});
 test('Padrão de mercado: graus um de cada vez', function () {
   var graus = C.ear.HUB.filter(function (c) { return c.id === 'harmonia'; })[0].types.filter(function (t) { return t.id === 'graus'; })[0].levels;
   eq(graus[0].degrees.join(','), '1,5');

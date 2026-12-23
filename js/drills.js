@@ -748,5 +748,7 @@
     return q.skill + '|' + q.prompt + '|' + (q.staff ? JSON.stringify(q.staff) : '') + '|' + heard + '|' + q.answer;
   }
 
-  C.drills = { SKILLS: SKILLS, makeQuestion: makeQuestion, staffPos: staffPos, staffPosText: staffPosText, signature: signature };
+  /* Níveis do Ouvido que saíram do catálogo continuam no histórico, mas não aparecem nas listas de acerto. */
+  function skillListed(k) { return !!SKILLS[k] || !/^ouvido-n-/.test(k); }
+  C.drills = { SKILLS: SKILLS, skillListed: skillListed, makeQuestion: makeQuestion, staffPos: staffPos, staffPosText: staffPosText, signature: signature };
 })(typeof window !== 'undefined' ? window : globalThis);

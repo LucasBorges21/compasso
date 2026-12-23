@@ -750,7 +750,7 @@
         }).join('') + '</ul><div class="actions"><button class="btn primary" data-act="apply-placement">Aplicar nivelamento</button></div>';
       } else h += '<p>Nenhuma unidade dispensada: a trilha começa do início, o que é ótimo para firmar a base.</p>';
     }
-    var sk = Object.keys(a.skills).sort(function (x, y) { return a.skills[x].right / a.skills[x].total - a.skills[y].right / a.skills[y].total; });
+    var sk = Object.keys(a.skills).filter(DR.skillListed).sort(function (x, y) { return a.skills[x].right / a.skills[x].total - a.skills[y].right / a.skills[y].total; });
     h += '<h2 class="sub">Por tipo de questão</h2><ul class="skill-rows">' + sk.map(function (k) {
       var s = a.skills[k], p2 = Math.round(100 * s.right / s.total);
       return '<li><span>' + esc(DR.SKILLS[k] ? DR.SKILLS[k].label : k) + '</span><span class="skill-bar"><span style="width:' + p2 + '%"></span></span><span class="muted">' + esc(s.right) + '/' + esc(s.total) + '</span></li>';
@@ -1244,7 +1244,7 @@
   }
   function theoryProgressHtml() {
     var t = today(), stats = K.skillStats(state, t, 30);
-    var keys = Object.keys(stats).sort(function (a, b) { return stats[a].right / stats[a].total - stats[b].right / stats[b].total; });
+    var keys = Object.keys(stats).filter(DR.skillListed).sort(function (a, b) { return stats[a].right / stats[a].total - stats[b].right / stats[b].total; });
     var alt = BK.unitsOf('altura'), rit = BK.unitsOf('ritmo'), earU = BK.unitsOf('ouvido');
     var dEar = earU.filter(function (u) { return K.isDone(state, u.id); }).length;
     var dAlt = alt.filter(function (u) { return K.isDone(state, u.id); }).length, dRit = rit.filter(function (u) { return K.isDone(state, u.id); }).length;

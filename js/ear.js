@@ -310,6 +310,8 @@
       if (withAlt) qs2 = qs2.concat(x === 8 ? ['d'] : x === 7 ? ['d'] : x === 2 ? ['A'] : ['A', 'd']);   /* sem 7ª aumentada e 2ª diminuta */
       qs2.forEach(function (qq) { pool.push(T.intervalLabel(x, qq)); });
     });
+    /* só justas (4ª, 5ª e 8ª) dão 3 opções: o trítono entra como distrator, nunca como resposta */
+    if (numbers && pool.length < 4) pool.push(T.intervalLabel(4, 'A'), T.intervalLabel(5, 'd'));
     return Q(rng, 'Que intervalo está escrito na pauta?', label, opts(rng, label, pool, 4),
       'Conte as linhas e espaços: ' + number + ' notas de ' + T.pt(n1) + ' até ' + T.pt(n2) + '. Os acidentes definem a qualidade: ' + label + '.',
       null, { staff: { clef: clef, notes: [n1, n2] } });
@@ -474,8 +476,10 @@
   function levelById(id) { return LEVELS[id] || null; }
   /* Treino personalizado de intervalos: o conjunto e a direção vêm das escolhas do usuário. */
   function customIntervalQ(rng, cfg) {
-    var set = (cfg && cfg.intervals && cfg.intervals.length >= 2) ? cfg.intervals : I3;
-    var q = intervalModeQ(rng, set, (cfg && cfg.mode) || 'up');
+    /* aceita só intervalos de 1 a 12 sem repetir e uma direção conhecida (o estado pode vir de um arquivo importado) */
+    var valid = ((cfg && cfg.intervals) || []).filter(function (x, i, arr) { return typeof x === 'number' && INT[x] && arr.indexOf(x) === i; });
+    var set = valid.length >= 2 ? valid : I3, mode = cfg && MODE_SUB[cfg.mode] ? cfg.mode : 'up';
+    var q = intervalModeQ(rng, set, mode);
     q.skill = 'ouvido-n-custom-intervalos';
     return q;
   }
