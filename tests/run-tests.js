@@ -4,6 +4,7 @@ require('../js/theory.js');
 require('../js/data.js');
 require('../js/guides.js');
 require('../js/books.js');
+require('../js/summaries.js');
 require('../js/drills.js');
 require('../js/demos.js');
 require('../js/ear.js');
@@ -867,6 +868,29 @@ test('Treino por nível guarda o melhor resultado de cada nível', function () {
   eq(K.levelBest(s, 'acd-id-a-3'), 83);
   eq(K.levelBest(s, 'int-set-a-1'), null);
   eq(s.drills[1].level, 'acd-id-a-3');
+});
+
+console.log('\nResumos das unidades');
+test('Toda unidade da trilha tem resumo, e todo resumo é de uma unidade', function () {
+  var SMR = C.summaries;
+  C.books.UNITS.forEach(function (u) { ok(SMR.forUnit(u.id), 'sem resumo: ' + u.id); });
+  Object.keys(SMR.BY_ID).forEach(function (k) { ok(C.books.unitById(k), 'resumo sem unidade: ' + k); });
+});
+test('Resumos no formato: texto curto, 3 a 5 pontos, exemplo no instrumento', function () {
+  Object.keys(C.summaries.BY_ID).forEach(function (k) {
+    var s = C.summaries.BY_ID[k], words = s.text.join(' ').split(/\s+/).length;
+    ok(s.text.length >= 1 && s.text.length <= 2, k + ': parágrafos');
+    ok(words >= 40 && words <= 170, k + ': ' + words + ' palavras');
+    ok(s.points.length >= 3 && s.points.length <= 5, k + ': pontos');
+    ok(typeof s.example === 'string' && s.example.length > 20, k + ': exemplo');
+  });
+});
+test('Resumos não pedem canto nem citam páginas', function () {
+  Object.keys(C.summaries.BY_ID).forEach(function (k) {
+    var s = C.summaries.BY_ID[k], all = s.text.concat(s.points, [s.example]).join(' ');
+    ok(!/\bcant(ar|e|a|ando|ou)\b|solfej|entoa/i.test(all), k + ': pede para cantar');
+    ok(!/\bp\. ?\d|\bcap\. ?[IVX\d]/.test(all), k + ': cita página ou capítulo');
+  });
 });
 
 console.log('\nPasso a passo dos exercícios');
