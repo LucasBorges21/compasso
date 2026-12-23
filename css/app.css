@@ -914,3 +914,11 @@ a.b-main { text-decoration: none; color: inherit; }
 .custom-head { display: flex; gap: 14px; align-items: center; }
 .custom-label { font-weight: 700; margin: 16px 0 8px; }
 .chip-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* Resumo da unidade */
+.summary-page > p:not(.check):not(.hint) { max-width: 68ch; line-height: 1.6; margin: 0 0 12px; }
+.sum-points { margin: 0 0 14px; padding-left: 1.2em; max-width: 68ch; }
+.sum-points li { margin: 6px 0; line-height: 1.5; }
+.summary-page .sub { margin-top: 18px; }
+.unit-list .u-links { display: flex; gap: 12px; flex-shrink: 0; }
+.week-units li .link.small { justify-self: start; }
