@@ -807,7 +807,7 @@
     var f = d.demo.frames[d.i];
     return '<div class="demo" id="demo-box"><div class="demo-head"><strong>' + esc(d.demo.title) + '</strong>' +
       '<button class="link small" data-act="demo-close">Fechar</button></div>' +
-      '<div class="demo-stage" id="demo-stage">' + DMO.draw(d.demo, d.i) + '</div>' +
+      '<div class="demo-stage" id="demo-stage">' + DMO.draw(d.demo, d.i, { hands: d.hands }) + '</div>' +
       '<p class="demo-cap" id="demo-cap" aria-live="polite">' + esc(f.caption) + '</p>' +
       '<div class="demo-ctl">' +
       '<button class="btn small" data-act="demo-prev" aria-label="Passo anterior">‹</button>' +
@@ -817,6 +817,7 @@
       '<span class="demo-tempo"><button class="btn small" data-act="demo-slower" aria-label="Mais devagar">−</button><span id="demo-bpm">' + d.bpm + ' BPM</span>' +
       '<button class="btn small" data-act="demo-faster" aria-label="Mais rápido">+</button></span>' +
       '<button class="btn small ghost" data-act="demo-sound" aria-pressed="' + d.sound + '" id="demo-sound">' + (d.sound ? 'Som ligado' : 'Som desligado') + '</button>' +
+      '<button class="btn small ghost" data-act="demo-hands" aria-pressed="' + d.hands + '" id="demo-hands">' + (d.hands ? 'Mãos visíveis' : 'Mãos ocultas') + '</button>' +
       '</div></div>';
   }
   var master = null;
@@ -943,7 +944,9 @@
   function demoUpdate() {
     var d = ui.demo, st = document.getElementById('demo-stage');
     if (!d || !st) { demoStop(); return false; }
-    st.innerHTML = DMO.draw(d.demo, d.i);
+    st.innerHTML = DMO.draw(d.demo, d.i, { hands: d.hands });
+    var hb = document.getElementById('demo-hands');
+    if (hb) { hb.textContent = d.hands ? 'Mãos visíveis' : 'Mãos ocultas'; hb.setAttribute('aria-pressed', String(d.hands)); }
     document.getElementById('demo-cap').textContent = d.demo.frames[d.i].caption;
     document.getElementById('demo-pos').textContent = (d.i + 1) + ' de ' + d.demo.frames.length;
     document.getElementById('demo-bpm').textContent = d.bpm + ' BPM';
@@ -971,7 +974,7 @@
     if (act === 'demo-open') {
       var date = el.getAttribute('data-date'), th = K.themeFor(state, date);
       var demo = DMO.forGuide(el.getAttribute('data-guide'), th ? th.key : 'C');
-      ui.demo = { blockId: el.getAttribute('data-id'), date: date, demo: demo, i: 0, playing: !REDUCED, bpm: demo.bpm, sound: true };
+      ui.demo = { blockId: el.getAttribute('data-id'), date: date, demo: demo, i: 0, playing: !REDUCED, bpm: demo.bpm, sound: true, hands: true };
       render();
       var box = document.getElementById('demo-box');
       if (box) box.scrollIntoView({ block: 'nearest', behavior: REDUCED ? 'auto' : 'smooth' });
@@ -991,6 +994,7 @@
       demoUpdate(); return;
     }
     if (act === 'demo-sound') { d.sound = !d.sound; demoUpdate(); }
+    if (act === 'demo-hands') { d.hands = !d.hands; demoUpdate(); }
   }
 
   /* Passo a passo do exercício, com os minutos ajustados à duração do bloco. */
@@ -1633,7 +1637,7 @@
         }
         case 'key-undo': if (ui.session && ui.session.entry.length > 1) { ui.session.entry.pop(); render(); } break;
         case 'demo-open': case 'demo-close': case 'demo-toggle': case 'demo-prev': case 'demo-next':
-        case 'demo-slower': case 'demo-faster': case 'demo-sound':
+        case 'demo-slower': case 'demo-faster': case 'demo-sound': case 'demo-hands':
           demoAction(act, el); break;
         case 'choose': {
           var se = ui.session;

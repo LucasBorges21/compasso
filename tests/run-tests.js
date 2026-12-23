@@ -598,6 +598,79 @@ test('Exercícios de instrumento importantes têm demonstração', function () {
    'teclado-cinco-dedos', 'teclado-triades', 'teclado-iivi', 'teclado-baixo-acordes', 'leitura'].forEach(function (k) { ok(DM.BUILDERS[k], 'sem demonstração: ' + k); });
 });
 
+console.log('\nMãos animadas');
+var KEYS_T = ['C', 'G', 'D', 'A', 'E', 'F', 'Bb', 'Eb', 'Ab'];
+test('Braço: toda nota presa tem dedo de 1 a 4, e dedo maior nunca fica atrás de dedo menor', function () {
+  ['digitacao', 'escala-braco', 'triades-tetrades', 'progressoes', 'ii-v-i', 'arpejos', 'inversoes', 'improviso', 'baixo-tonicas', 'linha-baixo'].forEach(function (g) {
+    KEYS_T.forEach(function (k) {
+      DM.forGuide(g, k).frames.forEach(function (f, i) {
+        if (f.kind !== 'fretboard') return;
+        var on = (f.dots || []).filter(function (d) { return d.state !== 'ghost' && d.fret > 0; });
+        on.forEach(function (d) { ok(d.finger >= 1 && d.finger <= 4, g + ' ' + k + ' quadro ' + i + ': sem dedo na casa ' + d.fret); });
+        on.forEach(function (a) { on.forEach(function (b) {
+          if (a.finger < b.finger) ok(a.fret <= b.fret, g + ' ' + k + ' quadro ' + i + ': dedo ' + b.finger + ' atrás do dedo ' + a.finger);
+          if (a !== b && a.finger === b.finger) ok(a.fret === b.fret, g + ' ' + k + ': mesmo dedo em casas diferentes');
+        }); });
+      });
+    });
+  });
+  DM.forGuide('digitacao', 'C').frames.forEach(function (f) { (f.dots || []).forEach(function (d) { if (d.state === 'on') eq(String(d.finger), d.label); }); });
+});
+test('Formas de tétrade: digitação fixa e possível (pestana só na mesma casa, abertura de até 4 casas)', function () {
+  ['C7M', 'Cm7', 'C7', 'Cm7(b5)', 'F7M', 'Bbm7', 'E7', 'F#m7(b5)'].forEach(function (sym) {
+    [6, 5].forEach(function (st) {
+      var sh = DM.chordShape(sym, st, 5), frets = sh.map(function (d) { return d.fret; });
+      ok(Math.max.apply(null, frets) - Math.min.apply(null, frets) <= 3, sym + ' abertura');
+      sh.forEach(function (d) { ok(d.finger >= 1 && d.finger <= 4, sym + ' sem dedo'); });
+      sh.forEach(function (a) { sh.forEach(function (b) { if (a !== b && a.finger === b.finger) ok(a.fret === b.fret, sym + ': mesmo dedo em casas diferentes'); }); });
+    });
+  });
+});
+test('Mão direita: alternância i-m no baixo e p-i-m-a no arpejo do violão', function () {
+  var fr = DM.forGuide('baixo-alternancia', 'C').frames;
+  fr.forEach(function (f, i) { ok(f.pluck, 'quadro ' + i + ' sem mão direita'); eq(f.pluck.finger, i % 2 ? 'm' : 'i'); eq(f.pluck.string, f.dots[0].string); });
+  DM.forGuide('arpejos', 'C').frames.forEach(function (f) {
+    var on = f.dots.filter(function (d) { return d.state === 'on'; })[0];
+    ok(f.pluck && f.pluck.string === on.string, 'arpejo sem mão direita');
+    eq(f.pluck.finger, on.string >= 4 ? 'p' : { 3: 'i', 2: 'm', 1: 'a' }[on.string]);
+  });
+});
+test('Teclado: toda tecla tocada tem dedo de 1 a 5 e mão definida', function () {
+  ['teclado-cinco-dedos', 'teclado-triades', 'teclado-campo', 'teclado-baixo-acordes', 'teclado-iivi'].forEach(function (g) {
+    KEYS_T.forEach(function (k) {
+      DM.forGuide(g, k).frames.forEach(function (f, i) {
+        if (f.kind !== 'keyboard') return;
+        var keys = DM.kbFingers(f.keys).filter(function (x) { return x.state === 'on'; });
+        keys.forEach(function (x) { ok(x.finger >= 1 && x.finger <= 5 && (x.hand === 'L' || x.hand === 'R'), g + ' ' + k + ' quadro ' + i); });
+        ['L', 'R'].forEach(function (h) {
+          var hk = keys.filter(function (x) { return x.hand === h; }).sort(function (a, b) { return a.midi - b.midi; });
+          for (var j = 1; j < hk.length; j++) ok(h === 'R' ? hk[j].finger > hk[j - 1].finger : hk[j].finger < hk[j - 1].finger, g + ' ' + k + ': dedos fora de ordem');
+        });
+      });
+    });
+  });
+});
+test('Cinco dedos no teclado: o dedo da mão é o número escrito na tecla', function () {
+  DM.forGuide('teclado-cinco-dedos', 'D').frames.forEach(function (f) {
+    DM.kbFingers(f.keys).forEach(function (k) { if (k.label) eq(String(k.finger), k.label); });
+  });
+});
+test('Braço: o dedo que paira fica sobre a nota que ele vai tocar', function () {
+  var d = DM.forGuide('baixo-tonicas', 'C'), f = d.frames[1], svg = DM.draw(d, 1);
+  var ghost5 = f.dots.filter(function (x) { return x.label === '5'; })[0];
+  ok(ghost5.finger, 'quinta sem dedo');
+  ok(DM.leftHandLayout(f, { y: function (s) { return s * 10; }, top: 60, from: 0, to: 12, colX: function (fr) { return fr * 10; } })[ghost5.finger].x === ghost5.fret * 10, 'dedo da quinta não paira sobre ela');
+});
+test('Desenho: mãos aparecem nos quatro instrumentos e somem quando desligadas', function () {
+  [['digitacao', 'hand-l'], ['baixo-alternancia', 'hand-r'], ['teclado-cinco-dedos', 'hand-kb'], ['flauta-digitacao', 'hand-fl']].forEach(function (x) {
+    var d = DM.forGuide(x[0], 'C');
+    ok(DM.draw(d, 1).indexOf(x[1]) >= 0, x[0] + ' sem mão');
+    ok(DM.draw(d, 1, { hands: false }).indexOf(x[1]) < 0, x[0] + ' mão não some');
+  });
+  var fl = DM.draw(DM.forGuide('flauta-digitacao', 'C'), 0);
+  eq((fl.match(/class="fl-finger /g) || []).length, 8, 'flauta: 8 dedos');
+});
+
 console.log('\nPercepção');
 var EAR_SEMIS = { 'uníssono': 0, '2ª menor': 1, '2ª maior': 2, '3ª menor': 3, '3ª maior': 4, '4ª justa': 5, 'trítono': 6, '5ª justa': 7, '6ª menor': 8, '6ª maior': 9, '7ª menor': 10, '7ª maior': 11, '8ª justa': 12 };
 function earSkills() { return Object.keys(C.drills.SKILLS).filter(function (k) { return /^ouvido-/.test(k); }); }

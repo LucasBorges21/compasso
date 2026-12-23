@@ -922,3 +922,17 @@ a.b-main { text-decoration: none; color: inherit; }
 .summary-page .sub { margin-top: 18px; }
 .unit-list .u-links { display: flex; gap: 12px; flex-shrink: 0; }
 .week-units li .link.small { justify-self: start; }
+
+/* Mãos animadas nos demonstrativos */
+.hand .hf-edge { stroke: #a8714c; stroke-linecap: round; opacity: .55; }
+.hand .hf-skin { stroke: #f0c7a2; stroke-linecap: round; }
+.hand .hf.press .hf-skin, .hand .fl-finger.press .hf-skin { stroke: #e3a77c; }
+.hand .hf:not(.press) { opacity: .78; }
+.hand .fl-finger.up { opacity: .6; }
+.hand .hf-num { fill: #5b3418; font: 700 9.5px var(--font); text-anchor: middle; }
+.hand-palm { fill: #f0c7a2; stroke: #a8714c; stroke-opacity: .55; stroke-width: 1.2; }
+.fb-string.plucked { stroke: var(--brass); stroke-width: 2.4; }
+.hand-anim { animation: hand-move .26s cubic-bezier(.3, .7, .3, 1) both; }
+@keyframes hand-move { from { transform: translate(var(--dx, 0px), var(--dy, 0px)); } to { transform: translate(0, 0); } }
+@media (prefers-reduced-motion: reduce) { .hand-anim { animation: none; } }
+.fl-lab.halo { paint-order: stroke; stroke: var(--paper, #fff); stroke-width: 3.5px; stroke-linejoin: round; }
