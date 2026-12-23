@@ -1316,7 +1316,7 @@
      {
       "title": "A 2ª aumentada de novo",
       "body": [
-       "Entre o Lá♭ e o Si há um tom e meio, uma 2ª aumentada. É o mesmo salto da menor harmônica, só que agora entre o VI e o VII de um tom maior. No teclado, dá para ver que entre as duas teclas fica uma tecla inteira pulada, o Lá.",
+       "Entre o Lá♭ e o Si há um tom e meio, uma 2ª aumentada. É o mesmo salto da menor harmônica, só que agora entre o VI e o VII de um tom maior. No teclado, dá para ver que entre as duas teclas ficam duas teclas puladas, o Lá e o Si♭.",
        "Ao compor uma melodia com essa escala, você pode explorar o salto como cor, ou evitá-lo caminhando de Lá♭ para Sol e de Si para Dó, cada nota indo para a vizinha mais próxima. As duas escolhas são válidas; a segunda soa mais suave."
       ],
       "figure": {
@@ -1339,7 +1339,7 @@
      {
       "title": "Os acordes que ela traz",
       "body": [
-       "O Lá♭ altera três acordes do campo harmônico de Dó maior. O IV grau, que era F, vira Fm (Fá, Lá♭, Dó). O II grau, que era Dm7, vira Dm7(b5) (Ré, Fá, Lá♭, Dó). E o VII grau, que era Bm7(b5), vira B° (Si, Ré, Fá, Lá♭), o diminuto com 7ª diminuta.",
+       "O Lá♭ altera todos os acordes do campo harmônico de Dó maior que contêm o Lá; três deles são os mais usados. O IV grau, que era F, vira Fm (Fá, Lá♭, Dó). O II grau, que era Dm7, vira Dm7(b5) (Ré, Fá, Lá♭, Dó). E o VII grau, que era Bm7(b5), vira B° (Si, Ré, Fá, Lá♭), o diminuto com 7ª diminuta.",
        "Esses acordes são todos do tom de Dó menor, o homônimo. Por isso a maior harmônica é a explicação teórica de um recurso que você vai ouvir o tempo todo: a progressão C, F, Fm, C, em que o Lá passa a Lá♭ e volta ao Sol. O Fm funciona como uma subdominante mais escura.",
        "O B° tem uma vantagem extra: ele contém o trítono Si-Fá e também o Lá♭, e resolve em C com muita força. Já o G7 pode ganhar a 9ª menor (Lá♭) e virar G7(b9), outra dominante tirada dessa escala."
       ],
@@ -1372,7 +1372,7 @@
          "B°"
         ]
        ],
-       "caption": "Em Dó maior, o Lá♭ transforma os acordes que contêm o VI grau."
+       "caption": "Em Dó maior, o Lá♭ transforma os acordes que contêm o VI grau; no V, ele entra como 9ª menor."
       }
      },
      {
@@ -1449,7 +1449,7 @@
       "title": "O atalho do campo harmônico",
       "body": [
        "Há um jeito rápido de achar os vizinhos: olhe os acordes maiores e menores do campo harmônico. Em Dó maior, eles são Dm, Em, F, G e Am, nos graus IIm, IIIm, IV, V e VIm. Cada um desses acordes é a tônica de um tom vizinho.",
-       "O VII grau, Bm7(b5), fica de fora, porque um acorde diminuto não pode ser tônica. No tom menor o atalho também funciona: em Lá menor, os acordes C, Dm, Em, F e G apontam para os cinco vizinhos.",
+       "O VII grau, Bm(b5), fica de fora, porque um acorde com 5ª diminuta não pode ser tônica. No tom menor o atalho também funciona: em Lá menor, os acordes C, Dm, Em, F e G apontam para os cinco vizinhos.",
        "Os tons que não são vizinhos se chamam afastados. Ir de Dó maior para Mi maior, por exemplo, troca quatro notas de uma vez e soa como uma mudança de cenário."
       ]
      },
@@ -2432,8 +2432,8 @@
         ],
         [
          "m7(b5)",
-         "11",
-         "Bm7(b5) + Mi"
+         "11, b13",
+         "Bm7(b5) com Mi"
         ]
        ],
        "caption": "Tensões mais usadas em cada tipo de tétrade."
@@ -2885,7 +2885,7 @@
       "body": [
        "Além do IVm, quatro empréstimos aparecem com frequência. O IIm7(b5), Dm7(b5), tem Ré, Fá, Lá♭ e Dó, e costuma preparar o V7: Dm7(b5) G7 C7M. O bVI7M, Ab7M, tem Lá♭, Dó, Mi♭ e Sol. O bVII7, Bb7, tem Si♭, Ré, Fá e Lá♭. O bIII7M, Eb7M, tem Mi♭, Sol, Si♭ e Ré.",
        "Na cifra analítica, o b antes do numeral avisa que a fundamental do grau está abaixada em relação à escala maior. Sem o b, o VI de Dó é Lá; com ele, o bVI é Lá♭.",
-       "Esses acordes têm função de subdominante menor: preparam a volta à tônica, como o IV, mas com a cor do menor. Por isso podem levar direto ao I, sem passar pelo V7. Ab7M Bb7 C7M é uma cadência forte, muito usada em finais.",
+       "Dm7(b5), Ab7M e Bb7 têm função de subdominante menor: preparam a volta à tônica, como o IV, mas com a cor do menor. O Eb7M, bIII7M, tem função de tônica menor. Por isso podem levar direto ao I, sem passar pelo V7. Ab7M Bb7 C7M é uma cadência forte, muito usada em finais.",
        "Cuidado com o bVII7. Ele tem cara de dominante, e de fato Bb7 seria o V7 de Mi♭. Mas aqui ele não resolve em Mi♭: vai para C. Por isso é analisado como empréstimo, não como dominante secundário."
       ]
      },
@@ -3136,7 +3136,7 @@
      {
       "title": "Descendente e auxiliar",
       "body": [
-       "No diminuto descendente, a fundamental fica meio tom acima do acorde de chegada, e o baixo desce. Em Em7 Eb° Dm7 G7, o Eb° (Mi♭, Sol♭, Lá, Dó) é um acorde de passagem: não funciona como dominante do Dm7, só preenche o caminho cromático do baixo de Mi até Ré.",
+       "No diminuto descendente, a fundamental fica meio tom acima do acorde de chegada, e o baixo desce. Em Em7 Eb° Dm7 G7, o Eb° (Mi♭, Sol♭, Lá e Dó, na grafia prática; a rigor, Si♭♭ e Ré♭♭) é um acorde de passagem: não funciona como dominante do Dm7, só preenche o caminho cromático do baixo de Mi até Ré.",
        "No diminuto auxiliar, a fundamental é a mesma do acorde que ele enfeita. Em C7M C° C7M, o baixo fica parado em Dó e as vozes de cima se movem: Mi desce a Mi♭, Sol desce a Sol♭ e Si desce a Lá, voltando depois. É um bordado harmônico, comum em introduções e no choro.",
        "Para reconhecer cada tipo, olhe o baixo: subindo meio tom, ascendente; descendo meio tom, descendente; parado, auxiliar."
       ]
@@ -3206,7 +3206,7 @@
      "SubV7: a um trítono do V7, com o mesmo trítono; resolve descendo meio tom.",
      "Nem todo acorde 7 é dominante: o bVII7 de empréstimo e o IV7 do blues não resolvem como dominantes."
     ],
-    "example": "No violão, toque C7M (x32000), C#° (xx2323) e Dm7 (xx0211). No C#°, as notas Mi, Si♭, Dó♯ e Sol são o A7(b9) sem o Lá, e o Dó♯ da 2ª corda, casa 2, sobe para o Ré que a 4ª corda solta faz soar no Dm7."
+    "example": "No violão, toque C7M (x32000), C#° (xx2323) e Dm7 (xx0211). No C#°, as notas Mi, Si♭, Dó♯ e Sol são o A7(b9) sem o Lá, e o Dó♯ da 2ª corda, casa 2, resolve no Ré que a 4ª corda solta faz soar no Dm7."
    },
    "h-modulacao": {
     "intro": "Uma música pode começar num tom e terminar em outro. Mudar o centro tonal de forma duradoura se chama modulação. Para quem compõe, é uma ferramenta de contraste: um refrão num tom novo ganha brilho, uma parte B em outro centro soa como outra paisagem. Nesta aula você vai ver quais tons são mais próximos e como usar um acorde comum para fazer a passagem sem tranco.",
@@ -5269,7 +5269,7 @@
       "title": "Prática no violão, no baixo e na flauta",
       "body": [
        "No violão, toque juntas a 5ª corda solta (Lá) e a 4ª corda nas casas 0 (Ré, 4ª justa), 1 (Ré♯, trítono), 2 (Mi, 5ª justa), 4 (Fá♯, 6ª maior) e 6 (Sol♯, 7ª maior). Antes de olhar a casa, diga se cada par soa vazio, doce ou áspero; depois diga o nome.",
-       "No baixo, intervalos harmônicos nos graves embolam, especialmente as 3ªs. Use as cordas 2ª e 1ª, entre as casas 5 e 12, e prefira 5ªs, 8ªs e 10ªs (uma 3ª somada a uma 8ª), que soam limpas. Perceber que uma 3ª soa turva na 4ª corda e clara na 1ª já é treino de ouvido.",
+       "No baixo, intervalos harmônicos nos graves embolam, especialmente as 3ªs. Prefira 5ªs e 8ªs nas cordas 2ª e 1ª, entre as casas 5 e 12, e 10ªs (uma 3ª somada a uma 8ª) com a nota grave na 4ª corda e a de cima na 1ª, duas casas adiante, como Sol na 4ª corda, casa 5, e Si na 1ª corda, casa 7. Esses intervalos soam limpos. Perceber que uma 3ª soa turva na 4ª corda e clara na 1ª já é treino de ouvido.",
        "A flauta toca uma nota por vez, então use-a para conferir: depois de ouvir um par de notas juntas no violão, toque na flauta a nota de cima e compare. Se puder gravar o violão, toque a flauta junto com a gravação e forme você mesmo intervalos harmônicos, ouvindo a fusão mudar."
       ],
       "figure": {
@@ -6251,7 +6251,7 @@
       "title": "Como decidir",
       "body": [
        "Ouça a nota e faça a primeira pergunta: ela soa como fim? Se sim, é a tônica. Se não, mas ainda parece pertencer ao acorde de repouso, decida entre cor e firmeza. Cor doce e definida aponta para a 3ª. Som aberto e neutro, quase sem cor, aponta para a 5ª.",
-       "Para conferir, imagine a escala caminhando da nota até a tônica mais próxima. Da 5ª até a tônica de cima são quatro passos; da 3ª até a tônica de baixo são dois. Depois toque o caminho no instrumento e veja se a contagem bate.",
+       "Para conferir, imagine a escala caminhando da nota até a tônica mais próxima. Da 5ª até a tônica de cima são três passos; da 3ª até a tônica de baixo são dois. Depois toque o caminho no instrumento e veja se a contagem bate.",
        "Atenção à oitava: a 5ª pode estar acima ou abaixo da tônica. Abaixo, ela soa grave e de apoio, como a nota que o baixo toca antes de voltar à casa. A função é a mesma; só o registro muda."
       ],
       "figure": {
@@ -6657,7 +6657,7 @@
       "body": [
        "Com os acordes em estado fundamental, a nota mais grave é a fundamental, e o grau do acorde é o grau dessa nota na escala. Então o trabalho vira o que você já treinou nas aulas de graus: descobrir que grau o baixo está tocando.",
        "Acompanhe o baixo nota por nota e conte os degraus a partir da tônica. Alguns movimentos se repetem tanto que vale decorar o som deles. Partindo do I, um passo acima leva ao IIm; uma 3ª abaixo leva ao VIm; uma 4ª acima leva ao IV; uma 5ª acima, ou uma 4ª abaixo, leva ao V.",
-       "Na dúvida, procure a nota no instrumento: tocar o baixo junto com a gravação é a forma mais rápida de conferir. Quando o baixo não estiver em estado fundamental, por exemplo um C com Mi no baixo, a nota grave engana; a qualidade do acorde e o contexto ajudam a perceber o desvio."
+       "Na dúvida, procure a nota no instrumento: tocar o baixo junto com a gravação é a forma mais rápida de conferir. Quando o acorde não estiver em estado fundamental, por exemplo um C com Mi no baixo, a nota grave engana; a qualidade do acorde e o contexto ajudam a perceber o desvio."
       ],
       "figure": {
        "type": "fretboard",
@@ -6705,7 +6705,7 @@
      {
       "title": "Passo 3: confira a qualidade",
       "body": [
-       "No tom maior, I, IV e V são acordes maiores; IIm, IIIm e VIm são menores; o VII é meio-diminuto, raro em música popular. Depois de achar o baixo, pergunte se o acorde soou claro ou escuro. Se a resposta não bater com o grau, revise.",
+       "No tom maior, I, IV e V são acordes maiores; IIm, IIIm e VIm são menores; o VII é uma tríade diminuta, m(b5), rara em música popular. Com a 7ª acrescentada, ele vira o meio-diminuto, m7(b5). Depois de achar o baixo, pergunte se o acorde soou claro ou escuro. Se a resposta não bater com o grau, revise.",
        "Os erros mais comuns acontecem entre pares de acordes que dividem duas notas. O IV e o IIm, o I e o VIm, o V e o IIIm soam aparentados, e um ouvido apressado troca um pelo outro. A qualidade desempata: se você achou um IV mas o acorde soou menor, era o IIm."
       ],
       "figure": {
@@ -6941,7 +6941,7 @@
      {
       "title": "Como a clave de Dó funciona",
       "body": [
-       "A clave de Dó tem a forma de dois colchetes encostados, como um B estilizado. O ponto onde as duas metades se encontram marca uma linha, e essa linha passa a ser o Dó central, o mesmo Dó que é a 1ª nota da flauta e que no violão é a casa 1 da 2ª corda.",
+       "A clave de Dó tem a forma de dois colchetes encostados, como um B estilizado. O ponto onde as duas metades se encontram marca uma linha, e essa linha passa a ser o Dó central, o mesmo Dó que é a 1ª nota da flauta e que soa na casa 1 da 2ª corda do violão (na partitura de violão, ele é escrito uma 8ª acima, no 3º espaço da clave de Sol).",
        "A clave pode ser colocada em qualquer uma das quatro primeiras linhas, contadas de baixo para cima. Cada posição muda a leitura de toda a pauta, porque todas as outras notas são contadas a partir daquele Dó. A lógica é a mesma das claves que você já usa: a clave de Sol fixa o Sol na 2ª linha, e a de Fá fixa o Fá na 4ª linha."
       ]
      },
@@ -7010,7 +7010,7 @@
       "title": "Por que trocar de clave",
       "body": [
        "A clave existe para que a melodia caiba na pauta. A viola toca numa região que fica entre a clave de Sol e a de Fá: na clave de Sol, suas notas graves pedem linhas suplementares abaixo; na de Fá, as agudas pedem linhas acima. A clave de Dó na 3ª linha coloca o Dó central bem no meio e resolve os dois lados.",
-       "Compare na pauta abaixo. Lá, Dó, Mi e Sol, logo acima do Dó central, exigem duas linhas suplementares na clave de Sol. Na clave de Dó na 3ª linha, essas mesmas quatro notas ocupam simplesmente a 2ª, a 3ª, a 4ª e a 5ª linhas."
+       "Compare na pauta abaixo. Lá, Dó, Mi e Sol, em volta do Dó central, do Lá logo abaixo dele ao Sol acima, exigem duas linhas suplementares na clave de Sol. Na clave de Dó na 3ª linha, essas mesmas quatro notas ocupam simplesmente a 2ª, a 3ª, a 4ª e a 5ª linhas."
       ],
       "figure": {
        "type": "staff",
@@ -7064,7 +7064,7 @@
      "Clave de Fá na 3ª linha: barítono, hoje só em edições antigas.",
      "Para ler em qualquer clave, ache a nota fixada pela clave e conte linhas e espaços a partir dela."
     ],
-    "example": "Na clave de Dó na 3ª linha, a linha do meio é o Dó central, o mesmo som da casa 1 da 2ª corda do violão e o Dó mais grave da flauta. Se uma parte de viola mostra uma nota na 4ª linha, é Mi: no violão, a 1ª corda solta; na flauta, o Mi da 1ª oitava."
+    "example": "Na clave de Dó na 3ª linha, a linha do meio é o Dó central, o mesmo som da casa 1 da 2ª corda do violão e o Dó mais grave da flauta. Se uma parte de viola mostra uma nota na 4ª linha, é Mi: no violão, o som da 1ª corda solta; na flauta, o Mi da 1ª oitava."
    },
    "c-chediak-braco": {
     "intro": "No violão, cada intervalo tem um desenho no braço que não muda de casa para casa. Se você conhece a forma de uma 3ª maior a partir de uma fundamental, encontra essa 3ª a partir de qualquer outra nota só movendo a mão. Esta aula mostra esses desenhos, a exceção entre a 3ª e a 2ª cordas e como montar acordes de quatro sons juntando intervalos.",
