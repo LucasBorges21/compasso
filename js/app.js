@@ -221,7 +221,8 @@
     if (m) return { name: m[1], arg: m[2] };
     if (/^ideia-/.test(h)) return { name: 'caderno', arg: h };
     if (/^treino-/.test(h)) return { name: 'treino', arg: h.slice(7) };
-    if (/^resumo-/.test(h)) return { name: 'resumo', arg: h.slice(7) };
+    if (/^aula-/.test(h)) return { name: 'aula', arg: h.slice(5) };
+    if (/^resumo-/.test(h)) return { name: 'aula', arg: h.slice(7) };   /* endereço antigo dos resumos */
     var ou = h.match(/^ouvido(?:-([a-z]+))?(?:-([a-z]+))?$/);
     if (ou) return { name: 'ouvido', arg: { cat: ou[1] || null, type: ou[2] || null } };
     return { name: h || 'hoje', arg: null };
@@ -241,7 +242,7 @@
   function render() {
     var r = route();
     document.querySelectorAll('[data-nav]').forEach(function (a) {
-      var navName = r.name === 'dia' ? 'hoje' : r.name === 'treino' ? (isEarTreino(r.arg) ? 'ouvido' : 'hoje') : r.name === 'resumo' ? 'plano' : r.name;
+      var navName = r.name === 'dia' ? 'hoje' : r.name === 'treino' ? (isEarTreino(r.arg) ? 'ouvido' : 'hoje') : r.name === 'aula' ? 'plano' : r.name;
       var active = a.getAttribute('data-nav') === navName;
       if (active) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
@@ -252,7 +253,7 @@
     else if (r.name === 'plano') html = viewPlan();
     else if (r.name === 'evolucao') html = viewProgress();
     else if (r.name === 'treino') html = viewTreino(r.arg);
-    else if (r.name === 'resumo') html = viewSummary(r.arg);
+    else if (r.name === 'aula') html = viewLesson(r.arg);
     else if (r.name === 'ouvido') html = r.arg.cat === 'trilha' ? viewEar() : r.arg.cat && r.arg.type ? viewEarLevels(r.arg.cat, r.arg.type) : r.arg.cat ? viewEarCategory(r.arg.cat) : viewEarHome();
     else html = viewDay(today());
     view.innerHTML = accountBanner() + html;
@@ -364,7 +365,7 @@
   /* =========================================================
      TRILHA TEÓRICA
      ========================================================= */
-  var BK = C.books, DR = C.drills, SM = C.summaries;
+  var BK = C.books, DR = C.drills, LS = C.lessons, FG = C.figures;
   /* Unidades da semana; se a semana foi fixada agora, salva. */
   function weekUnitsFor(date) {
     var before = JSON.stringify(state.theory.weeks);
@@ -413,24 +414,43 @@
     }).join('') + '</ul>';
   }
   function summaryLink(u, small) {
-    if (!SM.forUnit(u.id)) return '';
-    return small ? '<a class="link small" href="#resumo-' + esc(u.id) + '">Ler o resumo</a>'
-      : '<div class="actions"><a class="btn small ghost" href="#resumo-' + esc(u.id) + '">Ler o resumo da unidade</a></div>';
+    if (!LS.forUnit(u.id)) return '';
+    return small ? '<a class="link small" href="#aula-' + esc(u.id) + '">Ler a aula</a>'
+      : '<div class="actions"><a class="btn small ghost" href="#aula-' + esc(u.id) + '">Ler a aula da unidade</a></div>';
   }
   var TRACK_LABEL = { altura: 'Teoria e harmonia', ritmo: 'Ritmo', ouvido: 'Percepção', consulta: 'Leitura de consulta' };
-  /* Resumo da unidade: texto original do Compasso; o livro fica como referência para aprofundar. */
-  function viewSummary(id) {
-    var u = BK.unitById(id), sm = u && SM.forUnit(id);
-    if (!u || !sm) return '<header class="page-head"><h1>Resumo não encontrado</h1></header><p><a class="link" href="#plano">Ver a trilha no Plano</a></p>';
-    var h = '<header class="page-head"><p class="date"><a class="link" href="#plano">Trilha de teoria</a></p><h1>' + esc(u.title) + '</h1>' +
+  /* Figura da aula: pauta, braço e teclado reaproveitam os desenhos do app; o resto vem de C.figures. */
+  function figureHtml(f) {
+    var body = '';
+    if (f.type === 'staff') {
+      var ns = f.notes.map(FG.parseNote);
+      body = staffSvg({ clef: f.clef, notes: ns, stack: !!f.chord, labels: f.labels });
+    } else if (f.type === 'fretboard') {
+      body = DMO.draw({ frames: [{ kind: 'fretboard', inst: f.inst, dots: f.dots.map(function (d) { return { string: d.string, fret: d.fret, label: d.label || '', state: 'on' }; }) }] }, 0, { hands: false });
+    } else if (f.type === 'keyboard') {
+      body = DMO.draw({ frames: [{ kind: 'keyboard', keys: f.notes.map(function (n, i) { return { midi: FG.parseNote(n).midi, label: f.labels ? f.labels[i] : '', state: 'on' }; }) }] }, 0, { hands: false });
+    } else body = FG.render(f);
+    return '<figure class="lesson-fig fig-' + esc(f.type) + '">' + body + '<figcaption>' + esc(f.caption) + '</figcaption></figure>';
+  }
+  var TRACK_LABEL = { altura: 'Teoria e harmonia', ritmo: 'Ritmo', ouvido: 'Percepção', consulta: 'Leitura de consulta' };
+  /* Aula da unidade: texto original do Compasso; o livro fica como referência para aprofundar. */
+  function viewLesson(id) {
+    var u = BK.unitById(id), L = u && LS.forUnit(id);
+    if (!u || !L) return '<header class="page-head"><h1>Aula não encontrada</h1></header><p><a class="link" href="#plano">Ver a trilha no Plano</a></p>';
+    var h = '<header class="page-head lesson-head"><p class="date"><a class="link" href="#plano">Trilha de teoria</a></p><h1>' + esc(u.title) + '</h1>' +
       '<p class="muted">' + esc(TRACK_LABEL[u.track] || '') + ' ' + unitChip(u.id) + '</p></header>';
-    h += '<article class="slot summary-page">' + sm.text.map(function (p) { return '<p>' + esc(p) + '</p>'; }).join('') +
-      '<h2 class="sub">O essencial</h2><ul class="sum-points">' + sm.points.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ul>' +
-      '<p class="check"><strong>Exemplo no instrumento.</strong> ' + esc(sm.example) + '</p>' +
-      (u.apply ? '<p class="check"><strong>Para praticar.</strong> ' + esc(u.apply) + '</p>' : '') +
-      (u.refs.length ? '<h2 class="sub">Para aprofundar no livro</h2>' + refsHtml(u) : '') +
+    h += '<article class="slot lesson"><p class="lesson-intro">' + esc(L.intro) + '</p>';
+    if (L.sections.length > 3) h += '<nav class="lesson-toc" aria-label="Nesta aula"><ol>' + L.sections.map(function (s, i) { return '<li><a class="link" href="#aula-' + esc(id) + '" data-act="lesson-jump" data-id="sec-' + i + '">' + esc(s.title) + '</a></li>'; }).join('') + '</ol></nav>';
+    L.sections.forEach(function (s, i) {
+      h += '<section class="lesson-sec" id="sec-' + i + '"><h2>' + esc(s.title) + '</h2>' + (s.body || []).map(function (p) { return '<p>' + esc(p) + '</p>'; }).join('') +
+        (s.figure ? figureHtml(s.figure) : '') + '</section>';
+    });
+    h += '<section class="lesson-sec"><h2>O essencial</h2><ul class="sum-points">' + L.points.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ul>' +
+      '<p class="check"><strong>No instrumento.</strong> ' + esc(L.example) + '</p>' +
+      (u.apply ? '<p class="check"><strong>Para praticar.</strong> ' + esc(u.apply) + '</p>' : '') + '</section>' +
+      (u.refs.length ? '<section class="lesson-sec"><h2>Para aprofundar no livro</h2>' + refsHtml(u) + '</section>' : '') +
       (u.skills.length ? '<div class="actions"><a class="btn primary" href="#treino-treino-' + esc(u.id) + '">Treinar esta unidade</a></div>' : '') +
-      '<p class="hint">Resumo escrito para o Compasso com teoria musical de domínio comum. Os exemplos e exercícios do livro continuam sendo a leitura principal.</p></article>';
+      '<p class="hint">Aula escrita para o Compasso com teoria musical de domínio comum. Os exemplos e exercícios do livro continuam sendo a leitura principal.</p></article>';
     return h;
   }
   function theoryGuideHtml(b, date) {
@@ -663,11 +683,13 @@
       var accX = cx - 14 - (sf.stack ? (notes.filter(function (m, j) { return j < k && m.a; }).length % 2) * 13 : 0);
       if (n.a) heads += '<text class="acc" x="' + accX + '" y="' + (y(p) + 6) + '" text-anchor="end">' + ACC[n.a] + '</text>';
       heads += '<ellipse cx="' + cx + '" cy="' + y(p) + '" rx="8.5" ry="6.2" transform="rotate(-20 ' + cx + ' ' + y(p) + ')"/>';
+      var lab = sf.labels && (sf.stack ? (k === 0 ? sf.labels.join(' ') : null) : sf.labels[k]);
+      if (lab) heads += '<text class="st-lab" x="' + cx + '" y="146">' + esc(lab) + '</text>';
     });
     var clef = sf.clef === 'sol'
       ? '<text class="clef" x="14" y="' + (y(2) + 16) + '" font-size="66">𝄞</text>'
       : '<text class="clef" x="16" y="' + (y(6) + 13) + '" font-size="44">𝄢</text>';
-    return '<svg class="staff-svg' + (many ? ' wide' : '') + '" viewBox="0 0 ' + W + ' 150" role="img" aria-label="' + (notes.length > 1 ? notes.length + ' notas' : 'Nota') + ' na clave de ' + (sf.clef === 'sol' ? 'Sol' : 'Fá') + '">' +
+    return '<svg class="staff-svg' + (many ? ' wide' : '') + '" viewBox="0 0 ' + W + ' ' + (sf.labels ? 156 : 150) + '" role="img" aria-label="' + (notes.length > 1 ? notes.length + ' notas' : 'Nota') + ' na clave de ' + (sf.clef === 'sol' ? 'Sol' : 'Fá') + '">' +
       lines + clef + heads + '</svg>' +
       '<p class="muted small center">Clave de ' + (sf.clef === 'sol' ? 'Sol' : 'Fá') + '</p>';
   }
@@ -1256,7 +1278,7 @@
         '<details class="units"><summary>Ver as ' + list.length + ' unidades</summary><ol class="unit-list">' + list.map(function (u) {
           return '<li class="' + (th.current[tr[0]] === u.id ? 'is-cur' : '') + '"><div><span class="u-title">' + esc(u.title) + '</span> ' + unitChip(u.id) +
             '<span class="muted small">' + u.refs.map(function (r) { return esc(BK.refLabel(r, th.pageFixes)); }).join('; ') + '</span></div>' +
-            '<span class="u-links">' + (SM.forUnit(u.id) ? '<a class="link small" href="#resumo-' + esc(u.id) + '">Resumo</a>' : '') +
+            '<span class="u-links">' + (LS.forUnit(u.id) ? '<a class="link small" href="#aula-' + esc(u.id) + '">Aula</a>' : '') +
             (u.skills.length ? '<a class="link small" href="#treino-treino-' + esc(u.id) + '">Treinar</a>' : '') + '</span></li>';
         }).join('') + '</ol></details>' +
         '<label class="inline"><span>Unidade atual</span><select data-act-change="set-unit" data-id="' + tr[0] + '">' + list.map(function (u) {
@@ -1267,7 +1289,7 @@
     h += '<h3 class="track-title">Leitura de consulta <span class="muted small">sem prova, para ler quando precisar</span></h3>' +
       '<details class="units"><summary>Ver as ' + cons.length + ' unidades</summary><ol class="unit-list">' + cons.map(function (u) {
         return '<li><div><span class="u-title">' + esc(u.title) + '</span><span class="muted small">' + u.refs.map(function (r) { return esc(BK.refLabel(r, th.pageFixes)); }).join('; ') + '</span></div>' +
-          (SM.forUnit(u.id) ? '<span class="u-links"><a class="link small" href="#resumo-' + esc(u.id) + '">Resumo</a></span>' : '') + '</li>';
+          (LS.forUnit(u.id) ? '<span class="u-links"><a class="link small" href="#resumo-' + esc(u.id) + '">Resumo</a></span>' : '') + '</li>';
       }).join('') + '</ol></details>';
     h += '<p class="hint">Percepção usa piano gravado: Salamander Grand Piano, de Alexander Holm, licença CC BY 3.0.</p>';
     h += '<details class="history"><summary>Livros de referência</summary><ul>' + Object.keys(BK.SOURCES).map(function (k) {
@@ -1655,6 +1677,12 @@
           save(); render(); window.scrollTo(0, 0); break;
         }
         case 'restart-session': ui.session = null; render(); window.scrollTo(0, 0); break;
+        case 'lesson-jump': {
+          e.preventDefault();
+          var sec = document.getElementById(id);
+          if (sec) sec.scrollIntoView({ block: 'start', behavior: REDUCED ? 'auto' : 'smooth' });
+          break;
+        }
         case 'apply-placement': {
           var ids = Array.prototype.map.call(view.querySelectorAll('[data-skip]:checked'), function (c) { return c.getAttribute('data-skip'); });
           K.applyPlacement(state, ids, today());

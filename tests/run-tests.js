@@ -4,7 +4,8 @@ require('../js/theory.js');
 require('../js/data.js');
 require('../js/guides.js');
 require('../js/books.js');
-require('../js/summaries.js');
+require('../js/figures.js');
+require('../js/lessons.js');
 require('../js/drills.js');
 require('../js/demos.js');
 require('../js/ear.js');
@@ -943,38 +944,52 @@ test('Treino por nível guarda o melhor resultado de cada nível', function () {
   eq(s.drills[1].level, 'acd-id-a-3');
 });
 
-console.log('\nResumos das unidades');
-test('Toda unidade da trilha tem resumo, e todo resumo é de uma unidade', function () {
-  var SMR = C.summaries;
-  C.books.UNITS.forEach(function (u) { ok(SMR.forUnit(u.id), 'sem resumo: ' + u.id); });
-  Object.keys(SMR.BY_ID).forEach(function (k) { ok(C.books.unitById(k), 'resumo sem unidade: ' + k); });
+console.log('\nAulas das unidades');
+function lessonText(L) {
+  var out = [L.intro, L.example].concat(L.points);
+  L.sections.forEach(function (s) { out.push(s.title); out = out.concat(s.body || []); if (s.figure) out.push(JSON.stringify(s.figure)); });
+  return out.join(' ');
+}
+test('Toda unidade da trilha tem aula, e toda aula é de uma unidade', function () {
+  C.books.UNITS.forEach(function (u) { ok(C.lessons.forUnit(u.id), 'sem aula: ' + u.id); });
+  Object.keys(C.lessons.BY_ID).forEach(function (k) { ok(C.books.unitById(k), 'aula sem unidade: ' + k); });
 });
-test('Resumos no formato: texto curto, 3 a 5 pontos, exemplo no instrumento', function () {
-  Object.keys(C.summaries.BY_ID).forEach(function (k) {
-    var s = C.summaries.BY_ID[k], words = s.text.join(' ').split(/\s+/).length;
-    ok(s.text.length >= 1 && s.text.length <= 2, k + ': parágrafos');
-    ok(words >= 40 && words <= 170, k + ': ' + words + ' palavras');
-    ok(s.points.length >= 3 && s.points.length <= 5, k + ': pontos');
-    ok(typeof s.example === 'string' && s.example.length > 20, k + ': exemplo');
+test('Aulas no formato: 450 a 950 palavras, 3 a 6 seções, figuras válidas', function () {
+  Object.keys(C.lessons.BY_ID).forEach(function (k) {
+    var L = C.lessons.BY_ID[k], words = [L.intro].concat.apply([L.intro], L.sections.map(function (s) { return s.body || []; })).join(' ').split(/\s+/).length;
+    ok(words >= 450 && words <= 950, k + ': ' + words + ' palavras');
+    ok(L.sections.length >= 3 && L.sections.length <= 6, k + ': seções');
+    ok(L.points.length >= 3 && L.points.length <= 6, k + ': pontos');
+    var figs = L.sections.filter(function (s) { return s.figure; });
+    ok(figs.length >= 1, k + ': sem figura');
+    figs.forEach(function (s) { var e = C.figures.validate(s.figure); ok(!e.length, k + ' / ' + s.title + ': ' + e.join('; ')); });
   });
 });
-test('Resumos: no baixo de 4 cordas não existe 5ª nem 6ª corda, nem frase que use as cordas do violão', function () {
-  Object.keys(C.summaries.BY_ID).forEach(function (k) {
-    var s = C.summaries.BY_ID[k];
-    s.text.concat(s.points, [s.example]).join(' ').split(/(?<=\.)\s+/).forEach(function (fr) {
-      if (/\bbaixo\b/i.test(fr) && !/viol[ãa]o/i.test(fr)) {
-        ok(!/[56]ª corda/.test(fr), k + ': ' + fr);
-        ok(!/mesmas cordas/.test(fr), k + ': ' + fr);
-      }
+test('Aulas não pedem canto, não citam página e usam a cifra Chediak do menor com 7ª maior', function () {
+  Object.keys(C.lessons.BY_ID).forEach(function (k) {
+    var all = lessonText(C.lessons.BY_ID[k]);
+    ok(!/\bcant(ar|e|a|ando|ou)\b|solfej|entoa/i.test(all), k + ': pede para cantar');
+    ok(!/\bp\. ?\d|\bcap\. ?[IVX\d]/.test(all), k + ': cita página ou capítulo');
+    ok(!/\b[A-G][#b]?m7M\b/.test(all), k + ': use m(7M), como no Chediak');
+  });
+});
+test('Aulas: no baixo de 4 cordas não existe 5ª nem 6ª corda', function () {
+  Object.keys(C.lessons.BY_ID).forEach(function (k) {
+    lessonText(C.lessons.BY_ID[k]).split(/(?<=\.)\s+/).forEach(function (fr) {
+      if (/\b(no|do|ao) baixo\b/i.test(fr) && !/viol[ãa]o/i.test(fr)) ok(!/[56]ª corda/.test(fr), k + ': ' + fr);   /* "o baixo" também é a voz mais grave */
+    });
+    C.lessons.BY_ID[k].sections.forEach(function (s) {
+      if (s.figure && s.figure.type === 'fretboard' && s.figure.inst === 'baixo') s.figure.dots.forEach(function (d) { ok(d.string <= 4, k + ': corda ' + d.string + ' no baixo'); });
     });
   });
 });
-test('Resumos não pedem canto nem citam páginas', function () {
-  Object.keys(C.summaries.BY_ID).forEach(function (k) {
-    var s = C.summaries.BY_ID[k], all = s.text.concat(s.points, [s.example]).join(' ');
-    ok(!/\bcant(ar|e|a|ando|ou)\b|solfej|entoa/i.test(all), k + ': pede para cantar');
-    ok(!/\bp\. ?\d|\bcap\. ?[IVX\d]/.test(all), k + ': cita página ou capítulo');
-  });
+test('Figuras: validação pega compasso que não fecha, nota inválida e corda inexistente', function () {
+  var F = C.figures;
+  ok(F.validate({ type: 'rhythm', meter: '3/4', items: ['minima', 'minima'], caption: 'legenda boa' }).length, 'compasso que não fecha');
+  eq(F.validate({ type: 'rhythm', meter: '6/8', items: ['seminima.', 'colcheia', 'colcheia', 'colcheia'], caption: 'legenda boa' }).length, 0);
+  ok(F.validate({ type: 'staff', clef: 'sol', notes: ['H4'], caption: 'legenda boa' }).length, 'nota inválida');
+  ok(F.validate({ type: 'fretboard', inst: 'baixo', dots: [{ string: 5, fret: 3 }], caption: 'legenda boa' }).length, 'baixo sem 5ª corda');
+  eq(F.parseNote('C4').midi, 60); eq(F.parseNote('Bb3').midi, 58); eq(F.parseNote('E#4').midi, 65);
 });
 
 console.log('\nPasso a passo dos exercícios');

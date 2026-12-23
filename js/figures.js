@@ -42,7 +42,7 @@
       (f.notes || []).forEach(function (n) {
         var p = parseNote(n);
         if (!p) return err('nota inválida: ' + n);
-        var lo = f.clef === 'fa' ? parseNote('C2').midi : parseNote('A3').midi, hi = f.clef === 'fa' ? parseNote('E4').midi : parseNote('C6').midi;
+        var lo = f.clef === 'fa' ? parseNote('C2').midi : parseNote('E3').midi, hi = f.clef === 'fa' ? parseNote('G4').midi : parseNote('C6').midi;
         if (p.midi < lo - 2 || p.midi > hi + 2) err('nota fora da faixa da clave: ' + n);
       });
       if (f.labels && f.labels.length !== (f.chord ? 1 : (f.notes || []).length) && !(f.chord && f.labels.length === (f.notes || []).length)) err('rótulos não batem com as notas');
@@ -89,5 +89,90 @@
     return errs;
   }
 
-  C.figures = { parseNote: parseNote, parseItem: parseItem, meterLen: meterLen, validate: validate };
+  /* ---------- desenho ---------- */
+  function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  var FLAGS = { colcheia: 1, semicolcheia: 2 };
+  /* Uma figura ou pausa com a cabeça na linha y; k é a escala. */
+  function glyph(p, x, y, k) {
+    k = k || 1;
+    var h = '';
+    if (p.rest) {
+      if (p.fig === 'semibreve') h += '<rect class="fg-rest" x="' + (x - 7 * k) + '" y="' + (y - 10 * k) + '" width="' + 14 * k + '" height="' + 5 * k + '"/>';
+      else if (p.fig === 'minima') h += '<rect class="fg-rest" x="' + (x - 7 * k) + '" y="' + (y - 5 * k) + '" width="' + 14 * k + '" height="' + 5 * k + '"/>';
+      else if (p.fig === 'seminima') h += '<path class="fg-rest-line" d="M' + (x - 3 * k) + ' ' + (y - 16 * k) + ' l' + 6 * k + ' ' + 7 * k + ' l' + (-6 * k) + ' ' + 6 * k + ' l' + 6 * k + ' ' + 7 * k + ' q' + (-8 * k) + ' ' + (-3 * k) + ' ' + (-3 * k) + ' ' + 8 * k + '"/>';
+      else {
+        var nf = FLAGS[p.fig];
+        h += '<line class="fg-stem" x1="' + (x + 4 * k) + '" y1="' + (y - 12 * k) + '" x2="' + (x - 2 * k) + '" y2="' + (y + (nf === 2 ? 12 : 8) * k) + '"/>';
+        for (var r = 0; r < nf; r++) h += '<circle class="fg-head" cx="' + (x - 2 * k - r * 2 * k) + '" cy="' + (y - 10 * k + r * 7 * k) + '" r="' + 2.6 * k + '"/><line class="fg-stem" x1="' + (x - 2 * k - r * 2 * k) + '" y1="' + (y - 9 * k + r * 7 * k) + '" x2="' + (x + 4 * k - r * 1.2 * k) + '" y2="' + (y - 12 * k + r * 7 * k) + '"/>';
+      }
+    } else {
+      var hollow = p.fig === 'semibreve' || p.fig === 'minima';
+      h += '<ellipse class="fg-head' + (hollow ? ' hollow' : '') + '" cx="' + x + '" cy="' + y + '" rx="' + 6.2 * k + '" ry="' + 4.4 * k + '" transform="rotate(-20 ' + x + ' ' + y + ')"/>';
+      if (p.fig !== 'semibreve') {
+        var sx = x + 5.6 * k, top = y - 30 * k;
+        h += '<line class="fg-stem" x1="' + sx + '" y1="' + (y - 1.5 * k) + '" x2="' + sx + '" y2="' + top + '"/>';
+        for (var fl = 0; fl < (FLAGS[p.fig] || 0); fl++) h += '<path class="fg-flag" d="M' + sx + ' ' + (top + fl * 7 * k) + ' q' + 2 * k + ' ' + 8 * k + ' ' + 9 * k + ' ' + 11 * k + ' q' + (-3 * k) + ' ' + (-5 * k) + ' ' + (-9 * k) + ' ' + (-7 * k) + '"/>';
+      }
+    }
+    if (p.dot) h += '<circle class="fg-head" cx="' + (x + 11 * k) + '" cy="' + (y - 2 * k) + '" r="' + 1.8 * k + '"/>';
+    return h;
+  }
+  function meterText(m, x, y) {
+    var a = String(m).split('/');
+    return '<text class="fg-meter" x="' + x + '" y="' + (y - 4) + '">' + esc(a[0]) + '</text><text class="fg-meter" x="' + x + '" y="' + (y + 16) + '">' + esc(a[1]) + '</text>';
+  }
+  function drawRhythm(f) {
+    var items = f.items.map(parseItem), W = 340, x0 = f.meter ? 40 : 18, y = 56, li = 0;
+    var units = items.reduce(function (a, p) { return a + (p.bar ? 0.6 : 1); }, 0), step = Math.min(44, (W - x0 - 14) / Math.max(1, units));
+    var h = '<svg class="fig-svg rhythm" viewBox="0 0 ' + W + ' 100" role="img" aria-label="Ritmo"><line class="fg-line" x1="8" x2="' + (W - 8) + '" y1="' + y + '" y2="' + y + '"/>';
+    if (f.meter) h += meterText(f.meter, 20, y - 4);
+    var x = x0 + step / 2;
+    items.forEach(function (p) {
+      if (p.bar) { h += '<line class="fg-bar" x1="' + (x - step * 0.2) + '" x2="' + (x - step * 0.2) + '" y1="' + (y - 20) + '" y2="' + (y + 20) + '"/>'; x += step * 0.6; return; }
+      h += glyph(p, x, y, 1);
+      if (f.labels) h += '<text class="fg-lab" x="' + x + '" y="' + (y + 34) + '">' + esc(f.labels[li]) + '</text>';
+      li++; x += step;
+    });
+    return h + '<line class="fg-bar" x1="' + (W - 10) + '" x2="' + (W - 10) + '" y1="' + (y - 20) + '" y2="' + (y + 20) + '"/></svg>';
+  }
+  var TREE = [['semibreve', 'Semibreve', 1], ['minima', 'Mínimas', 2], ['seminima', 'Semínimas', 4], ['colcheia', 'Colcheias', 8], ['semicolcheia', 'Semicolcheias', 16]];
+  function drawValues(f) {
+    var rows = TREE.slice(0, f.levels), W = 340, lx = f.rests ? 104 : 92, rowH = 46, H = rows.length * rowH + 8;
+    var h = '<svg class="fig-svg values" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Árvore de valores">';
+    rows.forEach(function (r, i) {
+      var y = i * rowH + 36, n = r[2], cw = (W - lx - 8) / n, k = n >= 16 ? 0.62 : n >= 8 ? 0.8 : 1;
+      h += '<text class="fg-row" x="4" y="' + (y - 4) + '">' + n + ' ' + r[1].toLowerCase() + '</text>';
+      if (f.rests) h += glyph(parseItem('p-' + r[0]), lx - 14, y - 2, 0.8);
+      for (var j = 0; j < n; j++) h += glyph(parseItem(r[0]), lx + cw * (j + 0.5), y, k);
+      if (i) h += '<line class="fg-sep" x1="' + lx + '" x2="' + (W - 8) + '" y1="' + (y - rowH + 10) + '" y2="' + (y - rowH + 10) + '"/>';
+    });
+    return h + '</svg>';
+  }
+  var BEAT_H = { forte: 46, 'meio-forte': 32, fraco: 18 };
+  function drawMeter(f) {
+    var n = f.beats.length, W = 340, x0 = 52, gapG = 10, groups = f.group || [n], bw = (W - x0 - 10 - gapG * (groups.length - 1)) / n;
+    var h = '<svg class="fig-svg meter" viewBox="0 0 ' + W + ' 92" role="img" aria-label="Compasso ' + esc(f.meter) + '">' + meterText(f.meter, 22, 46);
+    var x = x0, g = 0, inG = 0;
+    f.beats.forEach(function (b, i) {
+      h += '<rect class="fg-beat ' + b.replace('-', '') + '" x="' + (x + 2) + '" y="' + (66 - BEAT_H[b]) + '" width="' + (bw - 4) + '" height="' + BEAT_H[b] + '" rx="4"/>' +
+        '<text class="fg-lab" x="' + (x + bw / 2) + '" y="84">' + (i + 1) + '</text>';
+      x += bw; inG++;
+      if (inG === groups[g]) { g++; inG = 0; x += gapG; }
+    });
+    return h + '</svg>';
+  }
+  function drawTable(f) {
+    return '<div class="fig-table-wrap"><table class="fig-table"><thead><tr>' + f.head.map(function (c) { return '<th scope="col">' + esc(c) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      f.rows.map(function (r) { return '<tr>' + r.map(function (c) { return '<td>' + esc(c) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>';
+  }
+  /* Desenha os tipos independentes da tela; pauta, braço e teclado ficam com o app (reaproveitam os desenhos dele). */
+  function render(f) {
+    if (f.type === 'rhythm') return drawRhythm(f);
+    if (f.type === 'values') return drawValues(f);
+    if (f.type === 'meter') return drawMeter(f);
+    if (f.type === 'table') return drawTable(f);
+    return '';
+  }
+
+  C.figures = { parseNote: parseNote, parseItem: parseItem, meterLen: meterLen, validate: validate, render: render };
 })(typeof window !== 'undefined' ? window : globalThis);
