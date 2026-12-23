@@ -966,3 +966,5 @@ a.b-main { text-decoration: none; color: inherit; }
 .fig-table { border-collapse: collapse; width: 100%; font-size: .92rem; }
 .fig-table th, .fig-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--rule); }
 .fig-table th { font-weight: 700; color: var(--ink); }
+.goal-unit { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.goal-unit .lesson-btn { flex-shrink: 0; }

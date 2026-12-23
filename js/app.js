@@ -228,10 +228,14 @@
     return { name: h || 'hoje', arg: null };
   }
   function go(path) { location.hash = '#' + path; }
-  /* iPhone: o áudio só pode começar dentro de um toque; libera no toque que abre ou avança o treino. */
-  document.addEventListener('click', function (e) {
-    if (e.target.closest && e.target.closest('a[href^="#treino-"], [data-act="next-q"], [data-act="hear"], [data-act="restart-session"], [data-act="demo-open"]')) audioCtx();
-  }, true);
+  /* Celular: o áudio só pode começar dentro de um toque; libera no primeiro toque em qualquer lugar e de novo em cada toque que toca som. */
+  var audioUnlocked = false;
+  ['touchend', 'click'].forEach(function (ev) {
+    document.addEventListener(ev, function (e) {
+      var sounding = e.target.closest && e.target.closest('a[href^="#treino-"], [data-act="next-q"], [data-act="hear"], [data-act="restart-session"], [data-act="demo-open"], [data-act="demo-toggle"], [data-act="demo-next"], [data-act="demo-prev"], [data-act="demo-sound"]');
+      if (!audioUnlocked || sounding) { audioUnlocked = true; unlockAudio(); }
+    }, true);
+  });
   window.addEventListener('hashchange', function () {
     ui.completing = null; ui.editingLog = null; ui.summary = null; ui.importPreview = null; ui.confirm = null; ui.fixRef = null; ui.context = null;
     if (route().name !== 'treino') { ui.session = null; stopVoices(); }   /* sair do treino descarta a sessão e para o som */
@@ -416,7 +420,7 @@
   function summaryLink(u, small) {
     if (!LS.forUnit(u.id)) return '';
     return small ? '<a class="link small" href="#aula-' + esc(u.id) + '">Ler a aula</a>'
-      : '<div class="actions"><a class="btn small ghost" href="#aula-' + esc(u.id) + '">Ler a aula da unidade</a></div>';
+      : '<a class="btn small primary lesson-btn" href="#aula-' + esc(u.id) + '">Ler a aula</a>';
   }
   var TRACK_LABEL = { altura: 'Teoria e harmonia', ritmo: 'Ritmo', ouvido: 'Percepção', consulta: 'Leitura de consulta' };
   /* Figura da aula: pauta, braço e teclado reaproveitam os desenhos do app; o resto vem de C.figures. */
@@ -477,7 +481,7 @@
     var st = state.theory.units[u.id];
     var la = lastAttempt(u.id);
     var cur = state.theory.current[th.track];
-    var h = '<div class="guide"><p class="goal">Unidade da semana: <strong>' + esc(u.title) + '</strong>.</p>' + (u.refs.length ? (th.track === 'ouvido' ? '<p class="muted small">Para entender o que você está ouvindo:</p>' : '') + refsHtml(u) : '') + summaryLink(u) +
+    var h = '<div class="guide"><p class="goal goal-unit"><span>Unidade da semana: <strong>' + esc(u.title) + '</strong>.</span>' + summaryLink(u) + '</p>' + (u.refs.length ? (th.track === 'ouvido' ? '<p class="muted small">Para entender o que você está ouvindo:</p>' : '') + refsHtml(u) : '') +
       '<ol class="steps">' + steps.map(function (s, i) { return '<li><span class="st-min">' + mins[i] + ' min</span><span>' + esc(s[1]) + '</span></li>'; }).join('') + '</ol>' +
       (u.apply ? '<p class="check"><strong>No instrumento.</strong> ' + esc(u.apply) + '</p>' : '') +
       (la ? '<p class="muted small">Último ' + (la.kind === 'prova' ? 'resultado na prova' : 'treino') + ': ' + la.right + ' de ' + la.total + ', em ' + fmtMs(la.ms) + '.</p>' : '');
@@ -857,6 +861,34 @@
     if (audio.state === 'suspended') audio.resume();
     return audio;
   }
+  /* iPhone: com a chave lateral no silencioso, o Web Audio fica mudo. Pedir a sessão de reprodução
+     (Safari 17+) e manter um áudio HTML silencioso tocando faz o som sair como num player de mídia. */
+  var silentEl = null;
+  function silentWavUrl() {
+    var n = 4410, b = new DataView(new ArrayBuffer(44 + n * 2)), w = function (o, t) { for (var i = 0; i < t.length; i++) b.setUint8(o + i, t.charCodeAt(i)); };
+    w(0, 'RIFF'); b.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true);
+    b.setUint32(24, 44100, true); b.setUint32(28, 88200, true); b.setUint16(32, 2, true); b.setUint16(34, 16, true); w(36, 'data'); b.setUint32(40, n * 2, true);
+    return URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
+  }
+  function unlockAudio() {
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+    var a = audioCtx();
+    if (!a) return;
+    try {   /* um quadro mudo tocado dentro do toque destrava o contexto no iOS antigo */
+      var src = a.createBufferSource(); src.buffer = a.createBuffer(1, 1, 22050); src.connect(a.destination); src.start(0);
+    } catch (e) {}
+    if (/iP(hone|ad|od)|Macintosh/.test(navigator.userAgent) && 'ontouchend' in document) {
+      try {
+        if (!silentEl) { silentEl = document.createElement('audio'); silentEl.src = silentWavUrl(); silentEl.loop = true; silentEl.setAttribute('playsinline', ''); silentEl.preload = 'auto'; }
+        if (silentEl.paused) { var pr = silentEl.play(); if (pr && pr.catch) pr.catch(function () {}); }
+      } catch (e) {}
+    }
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (!silentEl) return;
+    if (document.hidden) silentEl.pause();
+    else if (audio && audio.state !== 'closed') { var pr = silentEl.play(); if (pr && pr.catch) pr.catch(function () {}); }
+  });
   /* ---------- Piano gravado (Salamander Grand Piano, CC BY 3.0) ----------
      17 amostras de Dó2 a Dó6, uma a cada 3 semitons; as notas do meio ajustam a velocidade. */
   var PIANO = {}, pianoLoading = null, voices = [];
