@@ -885,6 +885,17 @@ test('Resumos no formato: texto curto, 3 a 5 pontos, exemplo no instrumento', fu
     ok(typeof s.example === 'string' && s.example.length > 20, k + ': exemplo');
   });
 });
+test('Resumos: no baixo de 4 cordas não existe 5ª nem 6ª corda, nem frase que use as cordas do violão', function () {
+  Object.keys(C.summaries.BY_ID).forEach(function (k) {
+    var s = C.summaries.BY_ID[k];
+    s.text.concat(s.points, [s.example]).join(' ').split(/(?<=\.)\s+/).forEach(function (fr) {
+      if (/\bbaixo\b/i.test(fr) && !/viol[ãa]o/i.test(fr)) {
+        ok(!/[56]ª corda/.test(fr), k + ': ' + fr);
+        ok(!/mesmas cordas/.test(fr), k + ': ' + fr);
+      }
+    });
+  });
+});
 test('Resumos não pedem canto nem citam páginas', function () {
   Object.keys(C.summaries.BY_ID).forEach(function (k) {
     var s = C.summaries.BY_ID[k], all = s.text.concat(s.points, [s.example]).join(' ');

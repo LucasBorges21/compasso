@@ -22,7 +22,7 @@
     "a-semitom": {
       "text": [
         "O semitom é a menor distância usada na música ocidental. No violão e no baixo, é a distância de uma casa para a vizinha. Dois semitons formam um tom. Entre as notas naturais vizinhas quase sempre há um tom; só Mi-Fá e Si-Dó estão a um semitom.",
-        "As alterações mudam a altura de uma nota. O sustenido (♯) sobe um semitom, o bemol (♭) desce um semitom e o bequadro (♮) cancela a alteração. Uma alteração escrita no meio do compasso vale até o fim dele. Quando duas notas de nomes diferentes soam igual, como Fá♯ e Sol♭, elas são enarmônicas."
+        "As alterações mudam a altura de uma nota. O sustenido (♯) sobe um semitom, o bemol (♭) desce um semitom e o bequadro (♮) cancela a alteração. Uma alteração escrita no meio do compasso vale para aquela nota, na mesma altura, até o fim do compasso. Quando duas notas de nomes diferentes soam igual, como Fá♯ e Sol♭, elas são enarmônicas."
       ],
       "points": [
         "Semitom = uma casa no braço. Tom = duas casas.",
@@ -58,7 +58,7 @@
         "Trítono: 6 semitons. A 4ª aumentada e a 5ª diminuta são enarmônicas.",
         "2ª aumentada (Dó-Ré♯) soa como 3ª menor (Dó-Mi♭), mas tem outro nome e outra função na escrita."
       ],
-      "example": "No violão, toque Si na 5ª corda, casa 2, junto com Fá na 4ª corda, casa 3: é a 5ª diminuta Si-Fá, o par de notas do G7 que puxa para o C. No baixo, as mesmas cordas e casas dão o mesmo trítono."
+      "example": "No violão, toque Si na 5ª corda, casa 2, junto com Fá na 4ª corda, casa 3: é a 5ª diminuta Si-Fá, o par de notas do G7 que puxa para o C. No baixo, o mesmo trítono sai com Si na 3ª corda, casa 2, e Fá na 2ª corda, casa 3."
     },
     "a-compostos": {
       "text": [
@@ -114,12 +114,12 @@
         "Relativos: mesma armadura, tônicas a uma 3ª menor de distância, como Dó maior e Lá menor.",
         "Homônimos: mesma tônica e armaduras diferentes, como Dó maior (nenhum acidente) e Dó menor (três bemóis)."
       ],
-      "example": "No violão, toque Mi menor natural a partir da 6ª corda solta, usando as cordas soltas. Depois troque o Ré da 4ª corda solta pelo Ré♯ da casa 1 e ouça a sensível aparecer."
+      "example": "No violão, toque Mi menor natural a partir da 6ª corda solta, aproveitando as cordas soltas onde a escala passa por elas. Depois troque o Ré da 4ª corda solta pelo Ré♯ da casa 1 e ouça a sensível aparecer."
     },
     "a-maior-harm": {
       "text": [
         "A escala maior também tem formas alteradas. A maior harmônica abaixa o VI grau: em Dó, fica Dó, Ré, Mi, Fá, Sol, Lá♭, Si. Entre Lá♭ e Si surge uma 2ª aumentada, o mesmo salto da menor harmônica. É ela que permite usar o acorde menor no IV grau (Fm) e o diminuto no VII (B°) dentro de um tom maior.",
-        "A maior melódica sobe como a maior natural e desce com o VII e o VI abaixados: Dó, Si♭, Lá♭, Sol, Fá, Mi, Ré, Dó. A descida soa mais escura, perto do tom menor, mas a tônica e a 3ª continuam maiores."
+        "A maior melódica sobe como a maior natural e desce com o VII e o VI abaixados: Dó, Si♭, Lá♭, Sol, Fá, Mi, Ré, Dó. A descida soa mais escura, perto do tom menor, mas a 3ª continua maior, e o acorde de tônica também."
       ],
       "points": [
         "Maior harmônica: VI grau abaixado. Fórmula: T T S T S, 2ª aumentada, S.",
@@ -290,7 +290,7 @@
       ],
       "points": [
         "Em Dó maior: A7 = V7/II, B7 = V7/III, C7 = V7/IV, D7 = V7/V, E7 = V7/VI.",
-        "O VIIm7(b5) não recebe dominante secundário, porque não é um acorde de repouso.",
+        "O VIIm7(b5) não recebe dominante secundário, porque, com a 5ª diminuta, não serve de tônica momentânea.",
         "Seta contínua: dominante resolvendo. Colchete: par II-V. Seta tracejada: SubV7 resolvendo.",
         "II cadencial: IIm7 antes de alvo maior e IIm7(b5) antes de alvo menor.",
         "Tonicizar um acorde por um instante não muda o tom da música."
@@ -299,7 +299,7 @@
     },
     "h-diminutos": {
       "text": [
-        "O acorde diminuto empilha 3ª menores e divide a 8ª em partes iguais. Na harmonia funcional ele aparece de três jeitos. Ascendente: a fundamental fica meio tom abaixo do alvo, como C#° indo para Dm7; ele equivale a um A7(b9) sem fundamental. Descendente: fica meio tom acima, como Eb° descendo para Dm7. Auxiliar: tem a mesma fundamental do acorde que enfeita, como C° entre dois C7M.",
+        "O acorde diminuto empilha 3ªs menores e divide a 8ª em partes iguais. Na harmonia funcional ele aparece de três jeitos. Ascendente: a fundamental fica meio tom abaixo do alvo, como C#° indo para Dm7; ele equivale a um A7(b9) sem fundamental. Descendente: fica meio tom acima, como Eb° descendo para Dm7. Auxiliar: tem a mesma fundamental do acorde que enfeita, como C° entre dois C7M.",
         "O SubV7 é o dominante colocado a um trítono do V7. Db7 substitui G7 porque os dois têm o mesmo trítono, Fá e Dó♭ (igual a Si). Ele resolve com o baixo descendo meio tom: Db7 para C7M."
       ],
       "points": [
@@ -309,7 +309,7 @@
         "SubV7: a um trítono do V7, mesmo trítono, resolve descendo meio tom. Eb7 vai a Dm7; Ab7 vai a G7.",
         "Nem todo acorde 7 é dominante: o bVII7 de empréstimo e o IV7 do blues não resolvem uma 5ª abaixo."
       ],
-      "example": "No violão, toque C7M (x32000), C#° (xx2323) e Dm7 (xx0211). No C#°, as notas Mi, Sol, Si♭ e Dó♯ são o A7(b9) sem o Lá, e o Dó♯ sobe meio tom para o Ré da 4ª corda solta."
+      "example": "No violão, toque C7M (x32000), C#° (xx2323) e Dm7 (xx0211). No C#°, as notas Mi, Sol, Si♭ e Dó♯ são o A7(b9) sem o Lá, e o Dó♯ é a sensível do Ré, fundamental do Dm7, que soa na 4ª corda solta."
     },
     "h-modulacao": {
       "text": [
@@ -807,7 +807,7 @@
         "Notação proporcional: a duração vem do espaço na página, não da figura.",
         "Há acidentes próprios para quartos de tom, como meio sustenido e meio bemol."
       ],
-      "example": "Na flauta, frullato (flz.) é rolar a língua ou a garganta enquanto sopra, marcado com traços cortando a haste. No violão, notas com cabeça em x numa linha costumam pedir batidas no tampo."
+      "example": "Na flauta, frullato (flz.) é rolar a língua ou a garganta enquanto sopra, marcado com traços cortando a haste. No violão, a cabeça em x costuma indicar nota abafada, sem altura definida; quando pede batida no tampo, a bula ou uma indicação escrita avisa."
     }
   };
   function forUnit(id) { return BY_ID[id] || null; }
