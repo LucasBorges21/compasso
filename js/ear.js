@@ -357,11 +357,11 @@
     var out = [];
     INT_SETS.forEach(function (st) {
       ['up', 'down', 'harm'].forEach(function (m, i) {
-        var lv = L('int-id-' + st[0] + '-' + (i + 1), st[1], MODE_SUB[m], function (r) { return intervalModeQ(r, st[2], m); });
+        var lv = L('int-set-' + st[0] + '-' + (i + 1), st[1], MODE_SUB[m], function (r) { return intervalModeQ(r, st[2], m); });
         lv.set = st[2]; lv.mode = m; out.push(lv);
       });
     });
-    var mix = L('int-id-k-4', 'Todos os intervalos', 'Subindo e descendo', function (r) { return intervalModeQ(r, IALL, 'mixed'); });
+    var mix = L('int-set-k-4', 'Todos os intervalos', 'Subindo e descendo', function (r) { return intervalModeQ(r, IALL, 'mixed'); });
     mix.set = IALL; mix.mode = 'mixed'; out.push(mix);
     return out;
   }
@@ -389,18 +389,23 @@
   var DEG_STEPS = [[1, 5], [1, 3, 5], [1, 2, 3, 5], [1, 2, 3, 4, 5], [1, 2, 3, 4, 5, 6], [1, 2, 3, 4, 5, 6, 7]];
   function degreeLevels() {
     return DEG_STEPS.map(function (ds, i) {
-      var lv = L('har-grau-' + (i + 1), i === DEG_STEPS.length - 1 ? 'Todos os graus' : 'Graus ' + ds.join(', ').replace(/, (\d)$/, ' e $1'), 'Depois da cadência',
+      var lv = L('har-graus-' + (i + 1), i === DEG_STEPS.length - 1 ? 'Todos os graus' : 'Graus ' + ds.join(', ').replace(/, (\d)$/, ' e $1'), 'Depois da cadência',
         function (r) { return degreeQ(r, ds); });
       lv.degrees = ds; return lv;
     });
   }
   /* Progressões parecidas, duas a duas (padrão dos treinadores de harmonia). */
   var PROG_PAIRS = [['I – IV – V – I', [0, 3, 4, 0], 'I – V – IV – I', [0, 4, 3, 0]], ['II – V – I', [1, 4, 0], 'IV – V – I', [3, 4, 0]], ['I – VI – IV – V', [0, 5, 3, 4], 'I – VI – II – V', [0, 5, 1, 4]]];
+  function diffText(a, b) {
+    var pos = a.map(function (d, i) { return d !== b[i] ? (i + 1) + 'º' : null; }).filter(Boolean);
+    return pos.length === 1 ? 'Preste atenção no ' + pos[0] + ' acorde: é só nele que as duas diferem.'
+      : 'Compare o ' + pos.join(' e o ') + ' acordes: é onde as duas diferem.';
+  }
   function progPairQ(rng) {
     var pr = pick(PROG_PAIRS, rng), first = rng() < 0.5, name = first ? pr[0] : pr[2], degs = first ? pr[1] : pr[3];
     var key = pick(KEYS, rng), t = tonicMidi(key);
     return Q(rng, 'Qual das duas progressões tocou? (em ' + T.keyName(key) + ')', name, shuffle([pr[0], pr[2]], rng),
-      'Tocou ' + name + '. Compare o segundo e o terceiro acordes: é onde as duas diferem.', degs.map(function (d, i) { return ev(triad(t, d), i * 1.0, 1.05); }),
+      'Tocou ' + name + '. ' + diffText(pr[1], pr[3]), degs.map(function (d, i) { return ev(triad(t, d), i * 1.0, 1.05); }),
       { check: { degrees: degs } });
   }
   var TRIADS = ['Maior', 'Menor', 'Diminuto', 'Aumentado', 'Sus2', 'Sus4'];

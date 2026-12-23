@@ -736,7 +736,7 @@ test('Catálogo do Ouvido: categorias, tipos e níveis com questões válidas', 
       });
     });
   });
-  ok(C.ear.levelById('int-id-a-1'));
+  ok(C.ear.levelById('int-set-a-1'));
 });
 test('Leitura na pauta: intervalo, acorde e escala batem com a teoria', function () {
   var rng = seeded(909);
@@ -762,7 +762,7 @@ test('Revisão: textos e opções coerentes com cada nível', function () {
       var q = C.drills.makeQuestion(C.ear.levelById(id).skill, rng);
       ok(!q.options.some(function (o) { return /aumentad|diminut/.test(o); }), id + ': ' + q.options.join(' / '));
     });
-    var q2 = C.drills.makeQuestion(C.ear.levelById('int-id-c-1').skill, rng);
+    var q2 = C.drills.makeQuestion(C.ear.levelById('int-set-k-1').skill, rng);
     ok(!/\b1 semitons/.test(q2.explain), q2.explain);
     var c = C.drills.makeQuestion(C.ear.levelById('int-cmp-g-1').skill, rng);
     if (c.check.s1 === 1) s1one = true;
@@ -798,6 +798,20 @@ test('Padrão de mercado: intervalos por conjuntos com nome, em três direções
     }
   });
 });
+test('Níveis novos não reaproveitam ids de níveis antigos com outro conteúdo', function () {
+  var old = ['int-id-a-1', 'int-id-a-2', 'int-id-a-3', 'int-id-b-1', 'int-id-b-2', 'int-id-b-3', 'int-id-c-1', 'int-id-c-2', 'int-id-c-3', 'har-grau-1', 'har-grau-2', 'har-grau-3'];
+  old.forEach(function (id) { eq(C.ear.levelById(id), null, id + ' reaproveitado'); });
+});
+test('Pares de progressão: a explicação aponta o acorde que muda', function () {
+  var lv = C.ear.levelById('har-prog-0'), rng = seeded(31), seen = {};
+  for (var i = 0; i < 300; i++) {
+    var q = C.drills.makeQuestion(lv.skill, rng);
+    seen[q.answer] = q.explain;
+  }
+  ok(/1º acorde/.test(seen['II – V – I'] || seen['IV – V – I']), 'II-V-I × IV-V-I difere no 1º acorde');
+  ok(/3º acorde/.test(seen['I – VI – IV – V'] || seen['I – VI – II – V']) && !/2º/.test(seen['I – VI – IV – V'] || seen['I – VI – II – V']), 'I-VI-IV-V × I-VI-II-V difere só no 3º');
+  ok(/2º e o 3º acordes/.test(seen['I – IV – V – I'] || seen['I – V – IV – I']), 'I-IV-V-I × I-V-IV-I difere no 2º e 3º');
+});
 test('Padrão de mercado: graus um de cada vez', function () {
   var graus = C.ear.HUB.filter(function (c) { return c.id === 'harmonia'; })[0].types.filter(function (t) { return t.id === 'graus'; })[0].levels;
   eq(graus[0].degrees.join(','), '1,5');
@@ -826,7 +840,7 @@ test('Treino por nível guarda o melhor resultado de cada nível', function () {
   var s2 = K.buildSession(s, 'nivel', 'acd-id-a-3', TODAY, seeded(4));
   K.recordAttempt(s, s2, s2.questions.map(function (q, i) { return i < 10; }), 60000, TODAY);
   eq(K.levelBest(s, 'acd-id-a-3'), 83);
-  eq(K.levelBest(s, 'int-id-a-1'), null);
+  eq(K.levelBest(s, 'int-set-a-1'), null);
   eq(s.drills[1].level, 'acd-id-a-3');
 });
 
